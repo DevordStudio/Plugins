@@ -39,7 +39,7 @@
             "name": "YouTubePlayables",
             "displayName": "YouTube Playables (Ytgames)",
             "type": "platform",
-            "version": "1.9.1",
+            "version": "1.9.2",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Platforms/Ytgames/YtgamesPlatformForYG2.unitypackage?download",
             "doc": "https://ru.yougile.com/board/ceblpa0thg6i/DEV-1048",
             "dependencies": "Installer"
@@ -67,7 +67,7 @@
             "name": "SoundsManagerPool",
             "type": "tool",
             "version": "1.0",
-            "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Tools/SoundsManagerPool.unitypackage?download",
+            "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Tools/Audio/SoundsManagerPool.unitypackage?download",
             "dependencies": "Installer"
         }
     ]
