@@ -23,10 +23,11 @@
         {
             "name": "Prime",
             "type": "platform",
-            "version": "1.6.1",
+            "version": "1.7.0",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Platforms/Prime/PrimePlatformForYG2.unitypackage?download",
             "doc": "https://ru.yougile.com/board/ceblpa0thg6i/DEV-673",
-            "dependencies": "Installer"
+            "dependencies": "Installer",
+            "description": "Web: PrimeSDK 5.3.9+ (MSN Play через PrimeSDK)"
         },
         {
             "name": "Jest",
