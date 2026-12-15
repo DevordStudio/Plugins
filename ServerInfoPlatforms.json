@@ -51,7 +51,7 @@
             "version": "1.012",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Modules/InstallerYG2.unitypackage?download",
             "keepOnUpdate": true,
-            "description": "Модуль Installer: зависимости платформ и окно Tools/Platforms"
+            "description": "Модуль Installer: зависимости платформ и окно Tools/Platforms. Нужно ядро YG2 v2.009+ (на старом компилируется с предупреждением)"
         },
         {
             "name": "Firebase",
