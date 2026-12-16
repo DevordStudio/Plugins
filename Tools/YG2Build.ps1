@@ -12,7 +12,8 @@
 
   Для каждого проекта и цели: версия Unity из ProjectSettings/ProjectVersion.txt, запуск
   Unity.exe -batchmode -quit -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine.
-  Если платформа YG2 другая, первый запуск только меняет её (код 2) и сборка запускается ещё раз.
+  Если платформа YG2 другая или Installer поменял define-символы SDK, запуск заканчивается кодом 2 и Unity
+  запускается ещё раз (до 3 повторов).
   Цели проекта лучше перечислять подряд по платформам: каждая смена платформы - лишний запуск Unity с перекомпиляцией.
   Проекты собираются по очереди: параллельные редакторы съедают память (и роняют Unity.ILPP.Trigger).
   Открытый в редакторе проект пропускается - его собирайте через unity command ... script eval
@@ -82,9 +83,10 @@ function Invoke-Build([string]$unity, [string]$project, [string]$target, [string
         if ($sites) { $extra += @("-ygSites", $sites) }
     }
     $code = Invoke-Unity $unity $project $extra $log
-    if ($code -eq 2) {
-        Write-Host "   platform switched, building again"
-        Copy-Item $log "$log.switch.log" -Force
+    # Код 2 - сменилась платформа YG2 или define-символы Installer: нужен новый запуск с перекомпиляцией
+    for ($i = 1; $code -eq 2 -and $i -le 3; $i++) {
+        Write-Host "   platform or define symbols changed, starting Unity again ($i)"
+        Copy-Item $log "$log.run$i.log" -Force
         $code = Invoke-Unity $unity $project $extra $log
     }
     return $code
@@ -137,7 +139,7 @@ foreach ($projectArg in $Projects) {
         switch ($code) {
             0 { $row.Result = "OK" }
             1 { $row.Result = "FAILED (see $log and $project\Logs)" }
-            2 { $row.Result = "FAILED: platform switch did not stick" }
+            2 { $row.Result = "FAILED: platform/define symbols still changing after 3 restarts" }
             3 { $row.Result = "FAILED: bad arguments or platform not found" }
             -1 { $row.Result = "FAILED: timeout $TimeoutMinutes min" }
             default { $row.Result = "FAILED: exit code $code (Installer 1.014 installed? see $log)" }
