@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity-игры через PluginYourGames 2 (YG2) и платформы студии (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - создание проекта, порт на площадку, сборка из CLI, требования площадок. Карта: где лежит какая информация.
-version: 2026-12-16 (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.5, YouTubePlayables 1.9.3, Playgama 1.012, Jest 1.0.0)
+version: 2026-12-16b (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.5, YouTubePlayables 1.9.3, Playgama 1.012, Jest 1.0.0)
 ---
 
 # YG2: карта знаний
@@ -84,6 +84,11 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 - Один билд: `Unity -batchmode -quit -projectPath <p> -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine -ygPlatform <P> -ygSites <S> -ygOut <dir>`; код выхода 2 = сменилась платформа/дефайны, запустить ещё раз (там же §3).
 - Проект должен быть закрыт в редакторе; версия Unity - из `ProjectSettings/ProjectVersion.txt`; сборки строго по одной.
 - Prime перед сборкой: `PrimePreflightYG.Run()` (отчёт `Logs/PrimePreflight.txt`), в CLI `PrimeBuildDialogsYG.NonInteractive = true`.
+- Агент сам открывает проект в редакторе (не batchmode) - не ждать ответа пользователя на окна запуска:
+  - «Enter Safe Mode?» (в проекте ошибки компиляции) - всегда **Ignore**; лучше запускать с `-ignorecompilererrors`, тогда окна нет.
+  - Окно восстановления сцен / `_Recovery` после сбоя - открыть проект **без восстановления**.
+  - В обоих случаях сообщить пользователю: какое окно было и что агент вошёл без Safe Mode / без восстановления; ошибки, которые агент не может исправить, - перечислить.
+  - Batchmode (`-batchmode`, YG2Build.ps1) этих окон не показывает. Если проект открыл пользователь - окна не трогать.
 
 ## 7. Если что-то не так
 1. Ошибка платформы -> `Platforms/<P>/README.md` (история) и Notion «Контроль версий -> Правки платформ».

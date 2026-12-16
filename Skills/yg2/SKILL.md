@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity games via PluginYourGames 2 (YG2) and the studio platforms (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - new project, porting to a store/site, CLI builds, store requirements. A map of where each piece of information lives.
-version: 2026-12-16 (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.5, YouTubePlayables 1.9.3, Playgama 1.012, Jest 1.0.0)
+version: 2026-12-16b (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.5, YouTubePlayables 1.9.3, Playgama 1.012, Jest 1.0.0)
 ---
 
 # YG2: knowledge map
@@ -84,6 +84,11 @@ SDKs: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (docs https://romanlee17.gi
 - One build: `Unity -batchmode -quit -projectPath <p> -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine -ygPlatform <P> -ygSites <S> -ygOut <dir>`; exit code 2 = platform/defines changed, run again (same page §3).
 - The project must be closed in the editor; Unity version from `ProjectSettings/ProjectVersion.txt`; one build at a time.
 - Prime before a build: `PrimePreflightYG.Run()` (report `Logs/PrimePreflight.txt`); in CLI set `PrimeBuildDialogsYG.NonInteractive = true`.
+- The agent opens the project in the editor itself (not batchmode) - never wait for the user on startup dialogs:
+  - «Enter Safe Mode?» (project has compile errors) - always **Ignore**; better launch with `-ignorecompilererrors`, then the dialog does not appear.
+  - Scene recovery / `_Recovery` dialog after a crash - open the project **without recovering**.
+  - In both cases tell the user which dialog appeared and that the agent entered without Safe Mode / without recovery; list errors the agent cannot fix.
+  - Batchmode (`-batchmode`, YG2Build.ps1) shows none of these. If the user opened the project, leave the dialogs to them.
 
 ## 7. When something is wrong
 1. Platform error -> `Platforms/<P>/README.md` (history) and Notion «Контроль версий -> Правки платформ».
