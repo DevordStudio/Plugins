@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity games via PluginYourGames 2 (YG2) and the studio platforms (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - new project, porting to a store/site, CLI builds, store requirements. A map of where each piece of information lives.
-version: 2026-12-18 (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.014, Jest 1.0.0)
+version: 2026-12-18 (YG2 2.009+, Installer 1.016, AAA 1.25, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.015, Jest 1.0.0)
 ---
 
 # YG2: knowledge map
