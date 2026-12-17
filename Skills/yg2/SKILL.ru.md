@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity-игры через PluginYourGames 2 (YG2) и платформы студии (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - создание проекта, порт на площадку, сборка из CLI, требования площадок. Карта: где лежит какая информация.
-version: 2026-12-16b (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.5, YouTubePlayables 1.9.3, Playgama 1.012, Jest 1.0.0)
+version: 2026-12-17 (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.013, Jest 1.0.0)
 ---
 
 # YG2: карта знаний
@@ -73,6 +73,7 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 - Interstitial только в логических паузах; `By timer` / `TimerBeforeAds*` выкл. на вебе (Prime §4, Yandex §3).
 - Покупки показывать только если площадка их поддерживает (профиль Prime, флаги Playgama, на YouTube/Jest-рекламе - нет). Обработчик выдачи покупки при ошибке должен бросать исключение.
 - Сохранения только `YG2.saves` + `YG2.SaveProgress()`; без PlayerPrefs/localStorage на YouTube/Playgama.
+- Экранное управление (джойстик, кнопка действия) показывать по `TouchControlsYG.Show` (из папки YouTubePlayables), а не по `YG2.envir.isMobile` - YouTube требует его всегда, и на ПК.
 - GameReady вручную, когда игрок получил управление (`autoGRA` выкл.).
 - Язык при старте - из SDK (`YG2.lang`).
 - Сторонние трекеры (Яндекс Метрика) - только на Яндексе; на Xiaomi/Playgama запрещены.

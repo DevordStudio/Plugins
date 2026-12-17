@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity games via PluginYourGames 2 (YG2) and the studio platforms (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - new project, porting to a store/site, CLI builds, store requirements. A map of where each piece of information lives.
-version: 2026-12-16b (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.5, YouTubePlayables 1.9.3, Playgama 1.012, Jest 1.0.0)
+version: 2026-12-17 (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.013, Jest 1.0.0)
 ---
 
 # YG2: knowledge map
@@ -73,6 +73,7 @@ SDKs: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (docs https://romanlee17.gi
 - Interstitial only at logical pauses; `By timer` / `TimerBeforeAds*` off on web (Prime §4, Yandex §3).
 - Show purchases only where the site supports them (Prime profile, Playgama flags; none on YouTube; no ads on Jest). A purchase-grant handler that fails must throw.
 - Saves only via `YG2.saves` + `YG2.SaveProgress()`; no PlayerPrefs/localStorage on YouTube/Playgama.
+- On-screen controls (joystick, action button): show by `TouchControlsYG.Show` (in the YouTubePlayables folder), not `YG2.envir.isMobile` - YouTube requires them always, on PC too.
 - GameReady manually when the player gets control (`autoGRA` off).
 - Language at launch comes from the SDK (`YG2.lang`).
 - Third-party trackers (Yandex Metrica) only on Yandex; forbidden on Xiaomi/Playgama.
