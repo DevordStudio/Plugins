@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity-игры через PluginYourGames 2 (YG2) и платформы студии (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - создание проекта, порт на площадку, сборка из CLI, требования площадок. Карта: где лежит какая информация.
-version: 2026-12-17 (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.013, Jest 1.0.0)
+version: 2026-12-18 (YG2 2.009+, Installer 1.015, AAA 1.25, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.014, Jest 1.0.0)
 ---
 
 # YG2: карта знаний

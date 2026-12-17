@@ -16,7 +16,7 @@
         {
             "name": "Playgama",
             "type": "platform",
-            "version": "1.013",
+            "version": "1.014",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Platforms/Playgama/PlaygamaPlatformForYG2.unitypackage?download",
             "doc": "",
             "docNotion": "https://www.notion.so/67eab690937c820ab572817da52a87cf",
