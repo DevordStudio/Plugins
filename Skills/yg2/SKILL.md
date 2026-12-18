@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity games via PluginYourGames 2 (YG2) and the studio platforms (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - new project, porting to a store/site, CLI builds, store requirements. A map of where each piece of information lives.
-version: 2026-12-18 (YG2 2.009+, Installer 1.016, AAA 1.25, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.015, Jest 1.0.0)
+version: 2026-12-18 (YG2 2.009+, Installer 1.016, AAA 1.26, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.015, Jest 1.0.0)
 ---
 
 # YG2: knowledge map
@@ -42,7 +42,7 @@ Versions and package links: always `https://github.com/DevordStudio/Plugins/blob
 ## 3. Studio platforms (Notion)
 | Platform | For | Install and setup | Agent reference |
 |---|---|---|---|
-| AdjustAndApplovin | Android: Google Play, RuStore (CAS) | `42cab690937c81af93bde5ad93c9da53` §2 install, §4 CAS, §6 purchases, §7 build, §8 checklist | `42cab690937c81a98237dcc1364a977e` |
+| AdjustAndApplovin | Android: Google Play, RuStore (Yandex mediation for the Prime publisher; CAS) | `42cab690937c81af93bde5ad93c9da53` §2 install, §4 Yandex mediation, §4a CAS, §6 purchases, §7 build, §8 checklist | `42cab690937c81a98237dcc1364a977e` |
 | Prime | web via PrimeSDK (many sites, one build) | `42cab690937c810c90fef7124bf469a3` §2 install, §3 configuration and keys, §4 site profiles, §5 purchases, §8 build, §9 checklist | `42cab690937c810b8640f6f1f50e18e4` |
 | YouTubePlayables | YouTube Playables | `42bab690937c808c97ffd9a2a7310bef` §2 settings, §5 portrait, §6 requirements, §7 build, §8 checklist | - |
 | Playgama | Playgama Bridge | `67eab690937c820ab572817da52a87cf` §1 install, §2 bridge config, §4 UI flags, §7 build, §8 checklist | - |
@@ -75,6 +75,7 @@ SDKs: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (docs https://romanlee17.gi
 - Saves only via `YG2.saves` + `YG2.SaveProgress()`; no PlayerPrefs/localStorage on YouTube/Playgama.
 - On-screen controls (joystick, action button): show by `TouchControlsYG.Show` (in the YouTubePlayables folder), not `YG2.envir.isMobile` - YouTube requires them always, on PC too.
 - GameReady manually when the player gets control (`autoGRA` off).
+- Mobile ads: one mediation per project (`YANDEX_ADS_YG2`, `CAS_YG2` or `APPLOVIN_YG2`), the publisher decides which; switch only with `AAA_MediationWindow.Install(define)`. Google Play and RuStore have different ad unit IDs, never reuse one for the other.
 - Language at launch comes from the SDK (`YG2.lang`).
 - Third-party trackers (Yandex Metrica) only on Yandex; forbidden on Xiaomi/Playgama.
 - Compression and Decompression Fallback per the site page (Yandex: Fallback off; Xiaomi, GD: on; YouTube: compression Disabled).
@@ -90,6 +91,7 @@ SDKs: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (docs https://romanlee17.gi
   - Scene recovery / `_Recovery` dialog after a crash - open the project **without recovering**.
   - In both cases tell the user which dialog appeared and that the agent entered without Safe Mode / without recovery; list errors the agent cannot fix.
   - Batchmode (`-batchmode`, YG2Build.ps1) shows none of these. If the user opened the project, leave the dialogs to them.
+- AdjustAndApplovin: switching mediation in a windowless editor takes two `AAA_MediationWindow.Install` calls: the first removes the old one, the second (after recompilation) installs the new one.
 
 ## 7. When something is wrong
 1. Platform error -> `Platforms/<P>/README.md` (history) and Notion «Контроль версий -> Правки платформ».

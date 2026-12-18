@@ -6,12 +6,12 @@
             "name": "AdjustAndApplovin",
             "displayName": "Adjust & AppLovin",
             "type": "platform",
-            "version": "1.25",
+            "version": "1.26",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Platforms/AdjustAndApplovin/AdjustAndApplovinForYG2.unitypackage?download",
             "doc": "",
             "docNotion": "https://www.notion.so/42cab690937c81af93bde5ad93c9da53",
             "dependencies": "Installer",
-            "description": "Android: Adjust + AppLovin MAX | CAS + Firebase + RuStore"
+            "description": "Android: Yandex Ads | CAS | AppLovin MAX + Adjust + Firebase + RuStore"
         },
         {
             "name": "Playgama",
