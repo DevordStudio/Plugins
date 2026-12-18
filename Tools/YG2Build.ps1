@@ -21,6 +21,8 @@
 
   Итог: <OutRoot>\<Проект>\<Платформа>[_<площадки>]\ - билд (WebGL) или AAB/APK; копии архивов и AAB/APK -
   <OutRoot>\_archives, логи Unity - <OutRoot>\_logs, таблица результатов - <OutRoot>\_results.csv.
+  Свежий клон или новая платформа: недостающие пакеты SDK ставятся сами (Installer 1.017+, код 4).
+  Итог для агентов с ошибками сборки - <OutRoot>\_results.json; одна точка входа для всего - YG2.ps1.
   После сборок проект остаётся на платформе последней цели (-RestorePlatform возвращает исходную).
 
 .EXAMPLE
@@ -64,8 +66,8 @@ function Get-YG2Platform([string]$project) {
     return $null
 }
 
-function Invoke-Unity([string]$unity, [string]$project, [string[]]$extra, [string]$log) {
-    $unityArgs = @("-batchmode", "-quit", "-nographics", "-projectPath", "`"$project`"", "-logFile", "`"$log`"") + $extra
+function Invoke-Unity([string]$unity, [string]$project, [string[]]$extra, [string]$log, [bool]$quit = $true) {
+    $unityArgs = @("-batchmode") + $(if ($quit) { @("-quit") } else { @() }) + @("-nographics", "-projectPath", "`"$project`"", "-logFile", "`"$log`"") + $extra
     $p = Start-Process -FilePath $unity -ArgumentList $unityArgs -PassThru -WindowStyle Hidden
     $null = $p.Handle  # без этого ExitCode после WaitForExit бывает пустым
     if (-not $p.WaitForExit($TimeoutMinutes * 60 * 1000)) {
@@ -89,8 +91,19 @@ function Invoke-Build([string]$unity, [string]$project, [string]$target, [string
         Copy-Item $log "$log.run$i.log" -Force
         $code = Invoke-Unity $unity $project $extra $log
     }
+    # Код 4 - нет пакетов SDK платформы (свежий клон, новая платформа): ставим без окон и собираем
+    if ($code -eq 4) {
+        Write-Host "   installing SDK packages of the platform"
+        $install = @("-ygInstall") + @($extra | Select-Object -Skip 4)
+        $installCode = Invoke-Unity $unity $project $install "$log.install.log" $false
+        if ($installCode -ne 0) { Write-Host "   install exit code $installCode, see $log.install.log" -ForegroundColor Yellow; return 4 }
+        $code = Invoke-Unity $unity $project $extra $log
+        for ($i = 1; $code -eq 2 -and $i -le 3; $i++) { $code = Invoke-Unity $unity $project $extra $log }
+    }
     return $code
 }
+
+$Projects = @($Projects | ForEach-Object { $_ -split ',' } | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
 
 foreach ($projectArg in $Projects) {
     $project = (Resolve-Path $projectArg).Path.TrimEnd('\')
@@ -140,6 +153,7 @@ foreach ($projectArg in $Projects) {
             0 { $row.Result = "OK" }
             1 { $row.Result = "FAILED (see $log and $project\Logs)" }
             2 { $row.Result = "FAILED: platform/define symbols still changing after 3 restarts" }
+            4 { $row.Result = "FAILED: SDK packages of the platform are not installed (see $log.install.log)" }
             3 { $row.Result = "FAILED: bad arguments or platform not found" }
             -1 { $row.Result = "FAILED: timeout $TimeoutMinutes min" }
             default { $row.Result = "FAILED: exit code $code (Installer 1.014 installed? see $log)" }
@@ -148,6 +162,23 @@ foreach ($projectArg in $Projects) {
             Copy-Item $archive "$OutRoot\_archives\" -Force
             $row.Archive = Split-Path $archive -Leaf
         }
+
+        $row.Errors = @()
+        $json = Join-Path $project "Logs\YG2Build.json"
+        if ((Test-Path $json) -and (Get-Item $json).LastWriteTime -ge $started) {
+            $build = [IO.File]::ReadAllText($json) | ConvertFrom-Json
+            $row.Errors = @($build.errors | Where-Object { $_ })
+            # Собралось, но проверка платформы нашла то, с чем площадка билд не примет
+            $checkErrors = @($build.checkErrors | Where-Object { $_ })
+            if ($code -eq 0 -and $checkErrors.Count -gt 0) {
+                $row.Result = "BUILT, CHECK FAILED ($($checkErrors.Count))"
+                $row.Errors = $checkErrors
+            }
+        }
+        if ($code -ne 0 -and $row.Errors.Count -eq 0 -and (Test-Path $log)) {
+            $row.Errors = @(Select-String -Path $log -Pattern 'error CS\d+|BuildFailedException|\[Platforms\]\[Build\]' -Encoding UTF8 | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique -First 20)
+        }
+        $row.Log = $log
 
         $row.Minutes = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
         Write-Host "   $($row.Result) $($row.Archive)"
@@ -161,6 +192,8 @@ foreach ($projectArg in $Projects) {
     }
 }
 
-$results | Format-Table -AutoSize | Out-String -Width 300 | Write-Host
-$results | Export-Csv -NoTypeInformation -Encoding UTF8 "$OutRoot\_results.csv"
+$results | Format-Table Project, Target, Result, Archive, Minutes -AutoSize | Out-String -Width 300 | Write-Host
+$results | Select-Object Project, Target, Result, Archive, Minutes | Export-Csv -NoTypeInformation -Encoding UTF8 "$OutRoot\_results.csv"
+# Для агентов: то же и ошибки сборки
+[IO.File]::WriteAllText("$OutRoot\_results.json", (ConvertTo-Json -InputObject @($results) -Depth 5), (New-Object Text.UTF8Encoding($false)))
 if ($results | Where-Object { $_.Result -ne "OK" }) { exit 1 }

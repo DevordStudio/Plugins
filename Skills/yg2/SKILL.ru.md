@@ -1,13 +1,18 @@
 ---
 name: yg2
 description: Unity-игры через PluginYourGames 2 (YG2) и платформы студии (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - создание проекта, порт на площадку, сборка из CLI, требования площадок. Карта: где лежит какая информация.
-version: 2026-12-18 (YG2 2.009+, Installer 1.016, AAA 1.26, Prime 1.7.6, YouTubePlayables 1.9.4, Playgama 1.015, Jest 1.0.0)
+version: 2026-12-19 (YG2 2.009 - 2.01, Installer 1.017, AAA 1.27, Prime 1.7.7, YouTubePlayables 1.9.5, Playgama 1.016, Jest 1.0.1)
 ---
 
 # YG2: карта знаний
 
 Правило: не вспоминай - открой ссылку из таблицы и иди сразу в указанный раздел (§). Notion-страница = `https://www.notion.so/<id>`.
 Версии и ссылки на пакеты - всегда в `https://github.com/DevordStudio/Plugins/blob/main/ServerInfoPlatforms.json` (поля `version`, `download`, `docNotion`).
+
+## 0. Начало каждой сессии в Unity-проекте с YG2
+1. Выполнить `powershell -NoProfile -ExecutionPolicy Bypass -File <репозиторий Plugins>\Tools\YG2.ps1 status -Project <путь> -Json` (около 2 с, Unity не запускается). В ответе Unity, ядро, активная платформа, открыт ли редактор, установленные и последние версии.
+2. `suggestUpdate` не пуст (устарела используемая платформа или модули студии) -> **предложить пользователю обновление** одним сообщением: что, с какой версии на какую, что это даёт (Notion «История версий платформ» / «История версий модулей», строка новой версии). Предлагать один раз за сессию; `otherUpdates` и `yg2Updates` (ядро и модули YG2) - упомянуть одной строкой, ядро только после платформ.
+3. Обновлять только после согласия, не молча и не посреди релиза: `YG2.ps1 update -DryRun`, затем `update`, затем `check` (проект компилируется). Код 4 = в папке платформы есть правки самого проекта: показать пользователю `projectEditsLost` / `uncommitted`, перенести правки в пакет платформы, `-Force` самому не использовать.
 
 ## 1. Новый проект за 6 шагов
 1. Unity 2022.3 LTS или 6000.x (YG2 поддерживает 2021.3.18+; PrimeSDK - только 2022.3 / 6.0 / 6.3).
@@ -47,9 +52,9 @@ version: 2026-12-18 (YG2 2.009+, Installer 1.016, AAA 1.26, Prime 1.7.6, YouTube
 | YouTubePlayables | YouTube Playables | `42bab690937c808c97ffd9a2a7310bef` §2 настройки, §5 портрет, §6 требования, §7 сборка, §8 чек-лист | - |
 | Playgama | Playgama Bridge | `67eab690937c820ab572817da52a87cf` §1 установка, §2 bridge config, §4 флаги UI, §7 сборка, §8 чек-лист | - |
 | Jest | jest.com | `430ab690937c81bf8a58f004206a07eb` §3 без рекламы, §4 выдача покупок, §6 сборка, §7 чек-лист | `430ab690937c813f94daf34d22680e98` |
-| Installer (модуль) | установка платформ, сборка без редактора | `438ab690937c819ca610fdb7d2a34ada` §2 YG2Build.ps1, §3 batchmode, §6 проблемы | - |
+| Installer (модуль) | установка платформ, сборка без редактора | `438ab690937c819ca610fdb7d2a34ada` §1a YG2.ps1, §2 YG2Build.ps1, §3 batchmode, §6 проблемы | - |
 
-Исходники и пакеты: https://github.com/DevordStudio/Plugins (`Platforms/<Платформа>/README.md` - история версий и детали). Ядро YG2 не правится.
+Исходники и пакеты: https://github.com/DevordStudio/Plugins (`Assets/PluginYourGames/Platforms/<Платформа>/README.md` в проекте - история версий и детали). Ядро YG2 не правится.
 
 ## 4. Площадки: куда идти
 | Площадка | Платформа YG2 | Наша страница (Notion) | Официальные требования |
@@ -76,25 +81,42 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 - Экранное управление (джойстик, кнопка действия) показывать по `TouchControlsYG.Show` (из папки YouTubePlayables), а не по `YG2.envir.isMobile` - YouTube требует его всегда, и на ПК.
 - Мобильная реклама: в проекте одна медиация (`YANDEX_ADS_YG2`, `CAS_YG2` или `APPLOVIN_YG2`), какая - решает издатель; менять только через `AAA_MediationWindow.Install(define)`. ID блоков у Google Play и RuStore разные, чужие не подставлять.
 - GameReady вручную, когда игрок получил управление (`autoGRA` выкл.).
+- YG2 2.01: платформы студии этих версий и новее работают на ядре 2.009 - 2.01, с новыми и старыми модулями; перед обновлением ядра в проекте сначала обновить платформы (Jest 1.0.0 не компилируется с Authorization 1.024). `Payments -> AutoConsume` оставлять включённым (так по умолчанию), если игра не обрабатывает `YG2.onPurchaseReceived` + `YG2.ConsumePurchaseByToken`: при выключенном `onPurchaseSuccess` не вызывается.
 - Язык при старте - из SDK (`YG2.lang`).
 - Сторонние трекеры (Яндекс Метрика) - только на Яндексе; на Xiaomi/Playgama запрещены.
 - Сжатие и Decompression Fallback - по странице площадки (Яндекс: Fallback выкл.; Xiaomi, GD: вкл.; YouTube: сжатие Disabled).
 - Zip: `index.html` в корне, прямые слэши; не `Compress-Archive` PowerShell 5.
 
-## 6. Сборка без открытого редактора
+## 6. CLI: управление платформами и сборка
+`Tools/YG2.ps1 <команда> -Project <путь>[,<путь>] [-Json]` - одна точка входа, без окон, ответы в JSON; коды выхода 0 готово, 1 ошибка, 3 неверные аргументы, 4 отказ, чтобы не потерять правки. Командам со * нужен Installer 1.017+ в проекте; они запускают Unity (проект закрыт) или работают через открытый редактор, если в проекте есть `com.unity.pipeline`.
+| Что нужно | Команда |
+|---|---|
+| Версии, обновления, состояние | `status` |
+| Обновить пакеты студии | `update [имена] [-All] [-DryRun]`; сам YG2 - только по имени (`update PluginYG2 Storage`) |
+| Пакеты SDK на свежем клоне * | `install [DEFINE...] [-Platform P]`; список - `packages` (`otherPlatform` = остался от прошлой платформы), удалить - `remove <DEFINE или имя>` |
+| Сменить платформу * | `switch <платформа>`; `apply` заново применяет её настройки (WebGL-шаблон, сжатие), если `check` ругается на шаблон |
+| Настройки * | `settings list [фильтр]`, `settings get <путь>`, `settings set <путь> <значение>`; префикс `platform:` - ассет платформы; ключи скрыты |
+| Проверка перед сборкой / готового билда * | `check [папка билда]` (errors, warnings, info) |
+| Команды платформы * | `platform help`; Prime `sites`, `setup` (чистый проект: конфигурация PrimeSDK под выбранные площадки + WebGL-шаблон), AdjustAndApplovin `setup` (Player Settings и Gradle под сборку для магазина), `version`, `signing`, `selfcheck`, `fix`, YouTubePlayables `profile`, `template`, Playgama `template` |
+| Несколько команд за один запуск Unity * | `run "settings set Basic.syncInitSDK true" "check"` - намного быстрее отдельных вызовов |
+| Сборка | `build Prime:Xiaomi YouTubePlayables AdjustAndApplovin:google,rustore -OutRoot <папка>`; итог и ошибки - `<папка>\_results.json`; `BUILT, CHECK FAILED` = билд есть, но площадка его не примет: исправить перечисленное и собрать заново |
+
+От свежего клона до билда: `install` -> Prime: `run "platform sites Xiaomi" "platform setup" "check"` -> `build`. Лог Unity разбирать не нужно: в ответе `ok`, `error`, `logErrors`, `log`.
+
+В открытом редакторе те же команды: `unity command --project-path <p> script eval --code 'return YG.Insides.YG2CliYG.Run("status");'`.
 - Много проектов: `Tools/YG2Build.ps1 -Projects <путь>[,<путь>] -Targets "Prime:Xiaomi,GameDistribution" -OutRoot <папка>` (Notion `438ab690937c819ca610fdb7d2a34ada` §2).
-- Один билд: `Unity -batchmode -quit -projectPath <p> -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine -ygPlatform <P> -ygSites <S> -ygOut <dir>`; код выхода 2 = сменилась платформа/дефайны, запустить ещё раз (там же §3).
+- Один билд: `Unity -batchmode -quit -projectPath <p> -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine -ygPlatform <P> -ygSites <S> -ygOut <dir>`; код выхода 2 = сменилась платформа/дефайны, запустить ещё раз; 4 = не установлены пакеты SDK, `YG2.ps1 install` (YG2.ps1 и YG2Build.ps1 делают то и другое сами; там же §3). Итог - `Logs/YG2Build.json`.
 - Проект должен быть закрыт в редакторе; версия Unity - из `ProjectSettings/ProjectVersion.txt`; сборки строго по одной.
 - Prime перед сборкой: `PrimePreflightYG.Run()` (отчёт `Logs/PrimePreflight.txt`), в CLI `PrimeBuildDialogsYG.NonInteractive = true`.
 - Агент сам открывает проект в редакторе (не batchmode) - не ждать ответа пользователя на окна запуска:
   - «Enter Safe Mode?» (в проекте ошибки компиляции) - всегда **Ignore**; лучше запускать с `-ignorecompilererrors`, тогда окна нет.
-  - Окно восстановления сцен / `_Recovery` после сбоя - открыть проект **без восстановления**.
+  - «Recovering Scene Backups» (копировать копии сцен в Assets/_Recovery?) после сбоя или убитого Unity - агент сам нажимает **No**, никогда Yes; чтобы окна не было, закрывать редактор через `EditorApplication.Exit(0)`, а не убивать процесс, или удалить `Temp/__Backupscenes` до открытия проекта.
   - В обоих случаях сообщить пользователю: какое окно было и что агент вошёл без Safe Mode / без восстановления; ошибки, которые агент не может исправить, - перечислить.
   - Batchmode (`-batchmode`, YG2Build.ps1) этих окон не показывает. Если проект открыл пользователь - окна не трогать.
 - AdjustAndApplovin: смена медиации в редакторе без окна - два вызова `AAA_MediationWindow.Install`: первый снимает прежнюю, после перекомпиляции второй ставит новую.
 
 ## 7. Если что-то не так
-1. Ошибка платформы -> `Platforms/<P>/README.md` (история) и Notion «Контроль версий -> Правки платформ».
+1. Ошибка платформы -> `Assets/PluginYourGames/Platforms/<P>/README.md` (история) и Notion «Контроль версий -> Правки платформ».
 2. Ошибка YG2 -> YG2 doc `/faq/`.
 3. Требование площадки -> её официальная страница (раздел 4), затем наша страница.
 
