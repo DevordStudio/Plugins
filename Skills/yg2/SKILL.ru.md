@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity-игры через PluginYourGames 2 (YG2) и платформы студии (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - создание проекта, порт на площадку, сборка из CLI, требования площадок. Карта: где лежит какая информация.
-version: 2026-12-19 (YG2 2.009 - 2.01, Installer 1.017, AAA 1.27, Prime 1.7.7, YouTubePlayables 1.9.5, Playgama 1.016, Jest 1.0.1)
+version: 2026-12-19 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, YouTubePlayables 1.9.6, Playgama 1.016, Jest 1.0.1)
 ---
 
 # YG2: карта знаний
@@ -84,6 +84,7 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 - YG2 2.01: платформы студии этих версий и новее работают на ядре 2.009 - 2.01, с новыми и старыми модулями; перед обновлением ядра в проекте сначала обновить платформы (Jest 1.0.0 не компилируется с Authorization 1.024). `Payments -> AutoConsume` оставлять включённым (так по умолчанию), если игра не обрабатывает `YG2.onPurchaseReceived` + `YG2.ConsumePurchaseByToken`: при выключенном `onPurchaseSuccess` не вызывается.
 - Язык при старте - из SDK (`YG2.lang`).
 - Сторонние трекеры (Яндекс Метрика) - только на Яндексе; на Xiaomi/Playgama запрещены.
+- YouTube: `ytOptimizeMeshData` выключить, если код игры читает `mesh.uv2`, `tangents`, `colors` (билд их вырезает; `check` показывает такие места). Отказ браузера в захвате мыши обрабатывает платформа (`YTGameYG.onPointerLockRefused`).
 - Сжатие и Decompression Fallback - по странице площадки (Яндекс: Fallback выкл.; Xiaomi, GD: вкл.; YouTube: сжатие Disabled).
 - Zip: `index.html` в корне, прямые слэши; не `Compress-Archive` PowerShell 5.
 
@@ -92,7 +93,7 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 | Что нужно | Команда |
 |---|---|
 | Версии, обновления, состояние | `status` |
-| Обновить пакеты студии | `update [имена] [-All] [-DryRun]`; сам YG2 - только по имени (`update PluginYG2 Storage`) |
+| Обновить пакеты студии | `update [имена] [-All] [-DryRun]`; сам YG2 - только по имени (`update PluginYG2 Storage`). Отказ, если платформе нужно более новое ядро (`coreProblems` в `status`) |
 | Пакеты SDK на свежем клоне * | `install [DEFINE...] [-Platform P]`; список - `packages` (`otherPlatform` = остался от прошлой платформы), удалить - `remove <DEFINE или имя>` |
 | Сменить платформу * | `switch <платформа>`; `apply` заново применяет её настройки (WebGL-шаблон, сжатие), если `check` ругается на шаблон |
 | Настройки * | `settings list [фильтр]`, `settings get <путь>`, `settings set <путь> <значение>`; префикс `platform:` - ассет платформы; ключи скрыты |
@@ -108,9 +109,10 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 - Один билд: `Unity -batchmode -quit -projectPath <p> -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine -ygPlatform <P> -ygSites <S> -ygOut <dir>`; код выхода 2 = сменилась платформа/дефайны, запустить ещё раз; 4 = не установлены пакеты SDK, `YG2.ps1 install` (YG2.ps1 и YG2Build.ps1 делают то и другое сами; там же §3). Итог - `Logs/YG2Build.json`.
 - Проект должен быть закрыт в редакторе; версия Unity - из `ProjectSettings/ProjectVersion.txt`; сборки строго по одной.
 - Prime перед сборкой: `PrimePreflightYG.Run()` (отчёт `Logs/PrimePreflight.txt`), в CLI `PrimeBuildDialogsYG.NonInteractive = true`.
-- Агент сам открывает проект в редакторе (не batchmode) - не ждать ответа пользователя на окна запуска:
-  - «Enter Safe Mode?» (в проекте ошибки компиляции) - всегда **Ignore**; лучше запускать с `-ignorecompilererrors`, тогда окна нет.
+- Агент сам открывает проект в редакторе (не batchmode) - командой `YG2.ps1 open -Project <путь> -Json`: она запускает редактор, отвечает на окна запуска без фокуса, мыши и клавиатуры и перечисляет их в `clicked`. Редактор запущен иначе (`unity open`) - сразу после этого `YG2.ps1 dialogs [секунды]`. Ответа пользователя на них не ждать:
+  - «Enter Safe Mode?» (в проекте ошибки компиляции) - всегда **Ignore**. Аргумент `-ignorecompilererrors` это окно не убирает.
   - «Recovering Scene Backups» (копировать копии сцен в Assets/_Recovery?) после сбоя или убитого Unity - агент сам нажимает **No**, никогда Yes; чтобы окна не было, закрывать редактор через `EditorApplication.Exit(0)`, а не убивать процесс, или удалить `Temp/__Backupscenes` до открытия проекта.
+  - Другое окно: в ответе `ok: false` и его заголовок в `error`; что нажимать - Notion `438ab690937c819ca610fdb7d2a34ada` §5.
   - В обоих случаях сообщить пользователю: какое окно было и что агент вошёл без Safe Mode / без восстановления; ошибки, которые агент не может исправить, - перечислить.
   - Batchmode (`-batchmode`, YG2Build.ps1) этих окон не показывает. Если проект открыл пользователь - окна не трогать.
 - AdjustAndApplovin: смена медиации в редакторе без окна - два вызова `AAA_MediationWindow.Install`: первый снимает прежнюю, после перекомпиляции второй ставит новую.

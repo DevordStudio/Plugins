@@ -11,6 +11,13 @@
     update [name...]           update from the local Plugins repository. No names - the active platform and Installer;
                                -All - every installed studio package; YG2 itself only by name: PluginYG2, Storage, Payments...
                                Order is kept: studio packages, then the core, then YG2 modules. -DryRun - only the plan.
+                               A platform that needs a newer YG2 core is not installed (-Force - install anyway).
+
+  Editor with a window (batchmode never shows these dialogs):
+    open                       open the project in the editor and answer its startup dialogs: "Enter Safe Mode?" -> Ignore,
+                               "Recovering Scene Backups" -> No. The answer lists the dialogs that appeared and the clicks.
+    dialogs [seconds]          the same for an editor the agent has started itself (default 60). Only windows of the Unity
+                               process of this project are touched, without focus, mouse and keyboard.
 
   Unity is started in batchmode (or the open editor is used through the Unity CLI if the project has com.unity.pipeline).
   Installer 1.017+ is needed in the project:
@@ -175,6 +182,13 @@ function Invoke-Git([string]$path, [string[]]$gitArgs) {
     finally { $ErrorActionPreference = $old }
 }
 
+# minCore in ServerInfoPlatforms.json: the platform does not compile on an older YG2 core
+function Get-CoreProblem($package, [string]$core) {
+    if (-not $package.PSObject.Properties['minCore'] -or -not $package.minCore -or -not $core) { return $null }
+    if (-not (Test-Newer $package.minCore $core $true)) { return $null }
+    return "$($package.name) $($package.version) needs YG2 core $($package.minCore)+, the project has $core"
+}
+
 function Get-ProjectStatus([string]$path) {
     $root = Join-Path $path "Assets\PluginYourGames"
     $unity = Get-UnityVersion $path
@@ -208,6 +222,7 @@ function Get-ProjectStatus([string]$path) {
 
     # What to offer the user: the platform in use and the studio modules first, then YG2 itself
     foreach ($p in $packages) { if ($p.update -and $p.source -eq "studio" -and ($p.active -or $p.type -eq "module")) { $updates += "$($p.name) $($p.installed) -> $($p.latest)" } }
+    $coreProblems = @(Get-StudioManifest | Where-Object { $n = $_.name; @($packages | Where-Object { $_.name -eq $n -and $_.update }).Count -gt 0 } | ForEach-Object { Get-CoreProblem $_ $core } | Where-Object { $_ })
     $later = @()
     foreach ($p in $packages) { if ($p.update -and $p.source -eq "studio" -and -not $p.active -and $p.type -ne "module") { $later += "$($p.name) $($p.installed) -> $($p.latest) (not active)" } }
     $yg2Updates = @()
@@ -225,7 +240,7 @@ function Get-ProjectStatus([string]$path) {
         openInEditor = (Test-ProjectOpen $path); unityPipeline = ((Test-Path $manifest) -and [bool](Select-String -Path $manifest -Pattern 'com\.unity\.pipeline' -Quiet))
         gitBranch = $branch; gitChanges = $dirty
         core = $core; coreLatest = $coreLatest; platform = $active; cliCommands = [bool]$cli
-        suggestUpdate = $updates; otherUpdates = $later; yg2Updates = $yg2Updates
+        suggestUpdate = $updates; otherUpdates = $later; yg2Updates = $yg2Updates; coreProblems = $coreProblems
         packages = $packages
     }
 }
@@ -410,6 +425,15 @@ function Invoke-Update([string]$path) {
             error = "The project is open in an editor: close it, or update there - YG.Insides.YG2CliYG.Run(""update"") through unity command / Tools/YG2/Platforms" }
     }
 
+    # The core itself may be updated in the same call
+    if ($names -notcontains "PluginYG2") {
+        $old = @(Get-StudioManifest | Where-Object { $names -contains $_.name } | ForEach-Object { Get-CoreProblem $_ $status.core } | Where-Object { $_ })
+        if ($old.Count -gt 0 -and -not $Force) {
+            return [pscustomobject][ordered]@{ project = $path; ok = $false; code = 4
+                error = "$($old -join '; '): the project would not compile. Update the core first with the user's consent (update PluginYG2 ...), or -Force" }
+        }
+    }
+
     $plans = @(); $rows = @()
     try {
         foreach ($name in $names) { $plans += Get-UpdatePlan $path $name }
@@ -431,6 +455,102 @@ function Invoke-Update([string]$path) {
     }
     elseif ($apply) { $answer.next = "check that it compiles: YG2.ps1 check -Project ""$path"" (Unity imports the new files); undo: git, or the backup folder" }
     return [pscustomobject]$answer
+}
+
+# ---------------------------------------------------------------- startup dialogs of the editor
+
+function Initialize-Windows {
+    if ('YG2Cli.Windows' -as [type]) { return }
+    Add-Type @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+namespace YG2Cli {
+public static class Windows {
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr w, EnumProc p, IntPtr l);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    static string Text(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+    static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+
+    // Visible windows of the process: "handle<TAB>class<TAB>title"
+    public static string[] List(uint pid) {
+        var found = new List<string>();
+        EnumWindows((h, l) => {
+            uint p; GetWindowThreadProcessId(h, out p);
+            if (p == pid && IsWindowVisible(h)) found.Add(h.ToInt64() + "\t" + Class(h) + "\t" + Text(h));
+            return true;
+        }, IntPtr.Zero);
+        return found.ToArray();
+    }
+
+    // WM_COMMAND of the button goes to the dialog: no focus, mouse or keyboard
+    public static bool Click(long dialog, string button) {
+        bool clicked = false;
+        EnumChildWindows(new IntPtr(dialog), (c, l) => {
+            if (!string.Equals(Text(c).Replace("&", ""), button, StringComparison.OrdinalIgnoreCase)) return true;
+            clicked = PostMessage(new IntPtr(dialog), 0x0111, (IntPtr)GetDlgCtrlID(c), c);
+            return false;
+        }, IntPtr.Zero);
+        return clicked;
+    }
+}
+}
+'@
+}
+
+# The editor of exactly this project: no asset import workers, no batchmode
+function Get-EditorProcess([string]$path) {
+    $pattern = '-projectpath\s+"?' + [regex]::Escape($path).Replace('\\', '[\\/]') + '[\\/]?("|\s|$)'
+    return Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | Where-Object { $_.CommandLine -match $pattern -and $_.CommandLine -notmatch 'AssetImportWorker|-batchmode' } | Select-Object -First 1
+}
+
+$startupDialogs = [ordered]@{ 'Enter Safe Mode?' = 'Ignore'; 'Recovering Scene Backups' = 'No' }
+
+# Until the main window has been open for 10 seconds without dialogs, or the time is over
+function Invoke-StartupDialogs([string]$path, [int]$seconds) {
+    Initialize-Windows
+    $until = (Get-Date).AddSeconds($seconds)
+    $clicked = @(); $handled = @{}; $ready = $null; $editor = $null; $unknown = @()
+    while ((Get-Date) -lt $until) {
+        if (-not $editor -or -not (Get-Process -Id $editor.ProcessId -ErrorAction SilentlyContinue)) { $editor = Get-EditorProcess $path; $ready = $null }
+        $main = $false; $unknown = @()
+        if ($editor) {
+            foreach ($w in [YG2Cli.Windows]::List($editor.ProcessId)) {
+                $h, $class, $title = $w -split "`t", 3
+                if ($startupDialogs.Contains($title)) {
+                    $button = $startupDialogs[$title]
+                    if (-not $handled[$h] -and [YG2Cli.Windows]::Click([long]$h, $button)) { $handled[$h] = $true; $clicked += "$title -> $button" }
+                    $unknown += $title
+                }
+                elseif ($class -eq '#32770' -and $title -and $title -notmatch '^(Unity( [\d.]+\w*)?$|Importing|Hold on|Loading|Opening)') { $unknown += $title }
+                elseif ($class -eq 'UnityContainerWndClass' -and $title -match ' - Unity ') { $main = $true }
+            }
+        }
+        if ($main -and $unknown.Count -eq 0) { if (-not $ready) { $ready = Get-Date }; if (((Get-Date) - $ready).TotalSeconds -ge 10) { break } } else { $ready = $null }
+        Start-Sleep -Milliseconds 700
+    }
+    $answer = [ordered]@{ project = $path; ok = [bool]$ready; processId = $(if ($editor) { $editor.ProcessId } else { $null }); clicked = $clicked }
+    if ($clicked.Count -gt 0) { $answer.tellUser = "Startup dialogs appeared and were answered without Safe Mode / without scene recovery" }
+    if (-not $ready) {
+        $answer.error = if (-not $editor) { "No open editor of this project" } elseif ($unknown.Count -gt 0) { "A dialog is waiting in the editor: $(($unknown | Select-Object -Unique) -join '; ')" } else { "The main window did not appear in $seconds s, the editor is still starting: repeat 'dialogs'" }
+    }
+    return [pscustomobject]$answer
+}
+
+function Open-Editor([string]$path) {
+    if (Test-ProjectOpen $path) { return [pscustomobject][ordered]@{ project = $path; ok = $false; code = 4; error = "The project is already open. Dialogs of an editor opened by the user are left to the user" } }
+    $unity = Join-Path $UnityRoot "$(Get-UnityVersion $path)\Editor\Unity.exe"
+    if (-not (Test-Path $unity)) { Stop-Cli 3 "Unity $(Get-UnityVersion $path) is not installed ($unity)" }
+    $null = Start-Process -FilePath $unity -ArgumentList @("-projectPath", "`"$path`"") -PassThru -WindowStyle Minimized
+    return Invoke-StartupDialogs $path $(if ($PSCmdlet.MyInvocation.BoundParameters.ContainsKey('TimeoutMinutes')) { $TimeoutMinutes * 60 } else { 900 })
 }
 
 # ---------------------------------------------------------------- commands inside Unity
@@ -523,7 +643,7 @@ function Invoke-InOpenEditor([string]$path, [object[]]$commands) {
     $results = @(); $ok = $true
     foreach ($c in $commands) {
         if (-not (Wait-OpenEditor $path)) {
-            return [pscustomobject][ordered]@{ project = $path; ok = $false; results = $results; error = "The open editor did not become ready in 5 minutes: compile errors, Safe Mode or a dialog window in it" }
+            return [pscustomobject][ordered]@{ project = $path; ok = $false; results = $results; error = "The open editor did not become ready in 5 minutes: compile errors, Safe Mode or a dialog window in it (an editor started by the agent: YG2.ps1 dialogs)" }
         }
         $literals = @($c | ForEach-Object { '"' + $_.Replace('\', '\\').Replace('"', '\"') + '"' }) -join ', '
         $code = "return System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(YG.Insides.YG2CliYG.Run($literals)));"
@@ -589,6 +709,8 @@ foreach ($path in $Project) {
                 if ($Arguments.Count -eq 0) { Stop-Cli 3 "run needs commands in quotes" }
                 $answers += Invoke-InProject $path @($Arguments | ForEach-Object { , @(Split-CommandLine $_) })
             }
+            "open" { $answers += Open-Editor $path }
+            "dialogs" { $answers += Invoke-StartupDialogs $path $(if ($Arguments.Count -gt 0) { [int]$Arguments[0] } else { 60 }) }
             "switch" {
                 if ($Arguments.Count -ne 1) { Stop-Cli 3 "switch <platform>" }
                 $Platform = $Arguments[0]

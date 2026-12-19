@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity games via PluginYourGames 2 (YG2) and the studio platforms (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - new project, porting to a store/site, CLI builds, store requirements. A map of where each piece of information lives.
-version: 2026-12-19 (YG2 2.009 - 2.01, Installer 1.017, AAA 1.27, Prime 1.7.7, YouTubePlayables 1.9.5, Playgama 1.016, Jest 1.0.1)
+version: 2026-12-19 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, YouTubePlayables 1.9.6, Playgama 1.016, Jest 1.0.1)
 ---
 
 # YG2: knowledge map
@@ -84,6 +84,7 @@ SDKs: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (docs https://romanlee17.gi
 - YG2 2.01: the studio platforms of these versions or newer work on cores 2.009 - 2.01 and with old or new modules; before updating the core in a project, update its platforms (Jest 1.0.0 does not compile with Authorization 1.024). `Payments -> AutoConsume` stays on (the default) unless the game handles `YG2.onPurchaseReceived` + `YG2.ConsumePurchaseByToken`; with it off `onPurchaseSuccess` is not called.
 - Language at launch comes from the SDK (`YG2.lang`).
 - Third-party trackers (Yandex Metrica) only on Yandex; forbidden on Xiaomi/Playgama.
+- YouTube: `ytOptimizeMeshData` off if game code reads `mesh.uv2`, `tangents`, `colors` (the build strips them; `check` lists such places). Mouse lock refused by the browser is handled by the platform (`YTGameYG.onPointerLockRefused`).
 - Compression and Decompression Fallback per the site page (Yandex: Fallback off; Xiaomi, GD: on; YouTube: compression Disabled).
 - Zip: `index.html` at the root, forward slashes; never PowerShell 5 `Compress-Archive`.
 
@@ -92,7 +93,7 @@ SDKs: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (docs https://romanlee17.gi
 | Need | Command |
 |---|---|
 | Versions, updates, state | `status` |
-| Update studio packages | `update [names] [-All] [-DryRun]`; YG2 itself only by name (`update PluginYG2 Storage`) |
+| Update studio packages | `update [names] [-All] [-DryRun]`; YG2 itself only by name (`update PluginYG2 Storage`). Refused when the platform needs a newer core (`coreProblems` in `status`) |
 | SDK packages on a fresh clone * | `install [DEFINE...] [-Platform P]`; list: `packages` (`otherPlatform` = left over from the previous platform), delete: `remove <DEFINE or name>` |
 | Change platform * | `switch <platform>`; `apply` re-applies its settings (WebGL template, compression) when `check` reports the template |
 | Settings * | `settings list [filter]`, `settings get <path>`, `settings set <path> <value>`; `platform:` prefix = the platform asset; keys are masked |
@@ -108,9 +109,10 @@ In an open editor the same commands: `unity command --project-path <p> script ev
 - One build: `Unity -batchmode -quit -projectPath <p> -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine -ygPlatform <P> -ygSites <S> -ygOut <dir>`; exit code 2 = platform/defines changed, run again; 4 = SDK packages are missing, `YG2.ps1 install` (YG2.ps1 and YG2Build.ps1 handle both themselves; same page §3). Result: `Logs/YG2Build.json`.
 - The project must be closed in the editor; Unity version from `ProjectSettings/ProjectVersion.txt`; one build at a time.
 - Prime before a build: `PrimePreflightYG.Run()` (report `Logs/PrimePreflight.txt`); in CLI set `PrimeBuildDialogsYG.NonInteractive = true`.
-- The agent opens the project in the editor itself (not batchmode) - never wait for the user on startup dialogs:
-  - «Enter Safe Mode?» (project has compile errors) - always **Ignore**; better launch with `-ignorecompilererrors`, then the dialog does not appear.
+- The agent opens the project in the editor itself (not batchmode) - with `YG2.ps1 open -Project <path> -Json`: it starts the editor, answers the startup dialogs without focus, mouse or keyboard and lists them in `clicked`. Editor started another way (`unity open`): run `YG2.ps1 dialogs [seconds]` right after that. Never wait for the user on them:
+  - «Enter Safe Mode?» (project has compile errors) - always **Ignore**. The `-ignorecompilererrors` argument does not remove the dialog.
   - "Recovering Scene Backups" (copy backups into Assets/_Recovery?) after a crash or a killed Unity process - the agent clicks **No** itself, never Yes; to avoid it, close the editor with `EditorApplication.Exit(0)` instead of killing Unity, or delete `Temp/__Backupscenes` before opening the project.
+  - Another dialog: the answer has `ok: false` and its title in `error`; what to press - Notion `438ab690937c819ca610fdb7d2a34ada` §5.
   - In both cases tell the user which dialog appeared and that the agent entered without Safe Mode / without recovery; list errors the agent cannot fix.
   - Batchmode (`-batchmode`, YG2Build.ps1) shows none of these. If the user opened the project, leave the dialogs to them.
 - AdjustAndApplovin: switching mediation in a windowless editor takes two `AAA_MediationWindow.Install` calls: the first removes the old one, the second (after recompilation) installs the new one.
