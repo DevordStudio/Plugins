@@ -5,10 +5,12 @@ import http from "node:http";
 import { dirname, join } from "node:path";
 import { chromium } from "playwright-core";
 import { DATA, ZabavaError, chromePath } from "./client.js";
+import { closeAd, onlyAd, touchStep } from "./gestures.js";
 
 const RESTORE_FILE = join(DATA, "phone-restore.json");
 const NEVER = "2147483647";
 const POLL_MS = 5000;
+const AD_WAIT_MS = 5000;
 const MAX_TEST_MS = 3 * 3600_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -164,7 +166,8 @@ const LOADED = `(() => { const files = performance.getEntriesByType("resource");
   canvas: !!document.querySelector("canvas"), ready: (window.__ytgameCalls || []).some((call) => call.name === "gameReady"), mb: Math.round(files.reduce((sum, file) => sum + (file.encodedBodySize || file.transferSize || 0), 0) / 1e5) / 10 }; })()`;
 const START_FRAMES = `(() => { window.__zabavaFrames = []; const own = window.__zabavaFrames; const tick = (time) => { if (window.__zabavaFrames !== own) return; own.push(time); requestAnimationFrame(tick); }; requestAnimationFrame(tick); return true; })()`;
 const STOP_FRAMES = `(() => { const frames = window.__zabavaFrames || []; window.__zabavaFrames = null; return frames.map(Math.round); })()`;
-const SKIP_AD = `(() => { const button = [...document.querySelectorAll("#__mcplayAdBreakOverlay button")].at(-1); button?.click(); return !!button; })()`;
+/** Реклама-заглушка на телефоне: по умолчанию награда выдаётся. */
+export const adScript = (choice = "grant") => `(${closeAd})(${JSON.stringify(choice)})`;
 
 export class Phone {
   #timer;
@@ -325,13 +328,13 @@ export class Phone {
       if (!loaded) { views.push({ name: "телефон: игра не загрузилась", image: await this.#screenshot(serial) }); return { device, network, loaded, ...(proxy?.state.loading.size && { still_loading: [...proxy.state.loading.keys()] }), views, errors: tab.errors }; }
       const load_seconds = Math.round((Date.now() - started) / 1000);
       const play = async (name, steps) => {
-        await tab.evaluate(SKIP_AD);
+        await tab.evaluate(adScript());
         const size = await tab.evaluate("[innerWidth, innerHeight]");
         await tab.evaluate(START_FRAMES);
-        for (const step of steps) await this.#touch(tab, step, size);
+        for (const step of steps) { if (!onlyAd(step)) await tab.evaluate(adScript()); await this.#touch(tab, step, size); }
         if (!steps.length) await sleep(5000);
         const stats = frameStats(await tab.evaluate(STOP_FRAMES) ?? []);
-        await tab.evaluate(SKIP_AD);
+        await tab.evaluate(adScript());
         views.push({ name, image: await this.#screenshot(serial) });
         return { ...stats, window: size?.join("×") };
       };
@@ -355,19 +358,9 @@ export class Phone {
   }
 
   async #touch(tab, step, [width, height]) {
-    const at = ([x, y]) => [{ x: Math.round(x * width), y: Math.round(y * height) }];
-    const send = (type, touchPoints) => tab.send("Input.dispatchTouchEvent", { type, touchPoints });
-    if (step.tap) {
-      await send("touchStart", at(step.tap));
-      await sleep(step.hold_ms ?? 120);
-      await send("touchEnd", []);
-    } else if (step.drag) {
-      const { from, to } = step.drag;
-      await send("touchStart", at(from));
-      for (let i = 1; i <= 8; i++) await send("touchMove", at([from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8]));
-      await sleep(step.hold_ms ?? 100);
-      await send("touchEnd", []);
-    } else await sleep(step.wait_ms ?? 1000);
+    if (step.tap || step.drag) await touchStep((type, touchPoints) => tab.send("Input.dispatchTouchEvent", { type, touchPoints }), step, ([x, y]) => [x * width, y * height]);
+    else if (!step.ad) await sleep(step.wait_ms ?? 1000);
+    if (step.ad) for (const end = Date.now() + AD_WAIT_MS; Date.now() < end && !await tab.evaluate(adScript(step.ad)); await sleep(300));
     await sleep(200);
   }
 }

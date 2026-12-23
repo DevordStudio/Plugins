@@ -15,6 +15,7 @@ const steps = z.array(z.object({
   hold_ms: z.number().int().min(0).max(20_000).optional(),
   wait_ms: z.number().int().min(0).max(30_000).optional(),
   shot: z.string().optional(),
+  ad: z.enum(["grant", "refuse"]).optional(),
 }).strict()).max(60);
 const ACTIONS = ["portrait", "landscape", "settings", "mute", "unmute", "move", "progress", "progress_check", "gameplay", "ui", "phone_portrait", "phone_landscape"];
 /** Постоянные свойства игры. Всё, что может сломаться в новой сборке, сюда не входит. */

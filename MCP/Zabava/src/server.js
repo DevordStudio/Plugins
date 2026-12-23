@@ -8,11 +8,12 @@ import { z } from "zod";
 import { ZabavaClient } from "./client.js";
 import { ManualTest } from "./manual-test.js";
 import { checkScenario, loadScenario, saveScenario } from "./scenario.js";
+import { selfcheck } from "./selfcheck.js";
 import { Store } from "./storage.js";
 import { checkBuild, sha256, zipEntries } from "./zip.js";
 import {
   ACCESSIBILITY, AGE_QUESTIONS, COVERS, DEFAULT_SKIPPED_CHECKS,
-  buildAgeAnswers, checkCover, imageInfo, summarizeDraft, summarizeRun, written,
+  buildAgeAnswers, checkCover, imageInfo, shortDraft, summarizeDraft, summarizeRun, written,
 } from "./draft.js";
 
 // Версия одна — в package.json
@@ -23,11 +24,12 @@ const manualTest = new ManualTest(client, undefined, store);
 const server = new McpServer({ name: "zabava", version: VERSION }, {
   instructions: [
     "Заполняет черновики игр в кабинете developers.zabava.games: «Детали», «Возрастной рейтинг», «Проверка» — и проходит «Ручной тест».",
-    "Порядок: get_draft → upload_build (если сборка новая) → upload_covers → update_details → set_age_rating → run_verification → «Ручной тест» → get_draft.",
+    "Порядок: get_draft → upload_build (если сборка новая) → upload_covers → update_details → set_age_rating → run_verification → «Ручной тест» → get_draft (brief: true, если тексты полей не нужны).",
     "get_draft показывает всё, что осталось до отправки: missing, состояние «Ручного теста» (manual_test) и замечания модерации (moderation). Вернули на доработку — начни с moderation.",
     "Черновик правят и другие участники кабинета: сначала прочитай его, чужое заполненное не затирай (update_details с only_empty: true).",
     "Все сведения бери из самой игры: описание рекламы и ответы анкеты — это заявления разработчика, спорные ответы согласуй с пользователем.",
     "«Ручной тест»: manual_test_open → manual_test_run, пока не finished → manual_test_close. Пошагово (look, play, answer) — только когда run остановился на необычном.",
+    "Вопросы в questions даны полным текстом: у некоторых «Yes» означает проблему в игре. not_auto объясняет, почему нет автоответа. not_saved — кабинет не сохранил пройденный раздел: скажи пользователю.",
     "Телефон: если manual_test_open вернул phone.ready = false, сразу напомни пользователю подключить и разблокировать его, но продолжай тест. При needs_phone: если нужны правки и новая сборка, вызови phone_wait на 5 минут и, не дождавшись, начинай правки; если остался только телефон, спроси пользователя: подключить телефон или он сам проверил игру на телефоне. Во втором случае в device укажи, что проверял пользователь. Без проверки на телефоне раздел Mobile не отмечай.",
     "Отвечай только то, что сам увидел или измерил. Если игра не прошла проверку, отвечай честно «No» и сообщи пользователю. Раздел Mobile — только на настоящем телефоне.",
     "Сценарии игр (папка scenarios этого MCP, в git не входит), отчёты тестов и журнал (~/.zabava-mcp) лежат вне проектов игр. В репозиторий игры ничего из этого не пиши и не копируй: он может уйти на проверку издателю.",
@@ -138,8 +140,13 @@ tool("get_options", "Справочники", "Жанры, движки, осо�
   };
 });
 
-tool("get_draft", "Прочитать черновик", "Все поля черновика и список незаполненного (missing).", { game }, read, async (args) =>
-  draftSummary((await loadGame(args.game)).id));
+tool("get_draft", "Прочитать черновик", "Все поля черновика и список незаполненного (missing). brief: true — без текстов полей: статус, missing, проверки и замечания модерации.", {
+  game,
+  brief: z.boolean().default(false).describe("Коротко: когда тексты полей не нужны, например для итоговой сверки"),
+}, read, async (args) => {
+  const summary = await draftSummary((await loadGame(args.game)).id);
+  return args.brief ? shortDraft(summary) : summary;
+});
 
 const GAME_FIELDS = ["description", "primary_genre", "secondary_genre", "primary_engine", "custom_engine_name", "accessibility_features"];
 const VERSION_FIELDS = ["version", "changelog", "preroll_ads", "rewarded_ads", "interstitial_ads", "music_credits", "music_confirmed"];
@@ -309,46 +316,10 @@ tool("manual_test_save_scenario", "Сохранить сценарий", "Зап
   return { ...saved, hint: "Файл локальный: в git не входит. В репозиторий игры его не копируй." };
 });
 
-const DRAFT_KEYS = ["id", "status", "status_state", "lock_version", "version", "details", "archive", "age_rating", "latest_validation_run", "manual_test_checklist"];
 tool("zabava_selfcheck", "Самопроверка", "Проверяет, что кабинет не изменился: вход, адреса API, поля черновика, а с game — ещё и страницу «Ручного теста» (ничего не нажимает и не меняет).", {
   game: game.optional().describe("Черновик, на котором проверить поля и страницу теста"),
 }, read, async (args) => {
-  const checked = [], problems = [], notes = [];
-  const step = async (name, run) => {
-    try { await run(); checked.push(name); } catch (error) { problems.push(`${name}: ${String(error.message).split("\n")[0]}`); }
-  };
-  const need = (ok, text) => { if (!ok) throw new Error(text); };
-  await step("вход", () => client.get("testing/context"));
-  await step("список игр", async () => {
-    const [first] = await listGames();
-    need(!first || ["id", "title", "version_status", "version_status_state"].every((key) => key in first), "у игр в списке другие поля");
-  });
-  await step("справочники", async () => {
-    const [genres, engines] = await Promise.all([dictionary("genres"), dictionary("engines")]);
-    need(genres[0]?.name && engines[0]?.name && engines[0]?.slug, "у жанров или движков другие поля");
-  });
-  if (args.game !== undefined) {
-    let item;
-    await step("черновик", async () => {
-      item = await loadGame(args.game);
-      need(item.draft_version, "у игры нет черновика, поля не проверены");
-      const lost = DRAFT_KEYS.filter((key) => !(key in item.draft_version));
-      need(!lost.length, `в черновике нет полей: ${lost.join(", ")}`);
-      await client.get(`${GAMES}/${item.id}/cover-sets`);
-    });
-    const editable = ["pending", "revision"].includes(item?.draft_version?.status);
-    if (item?.draft_version && !editable && !manualTest.isOpen) notes.push(`Страница теста не проверена: игра в статусе ${item.draft_version.status}.`);
-    else if (item?.draft_version) await step("страница теста", async () => {
-      const mine = !manualTest.isOpen;
-      if (!mine && manualTest.game?.id !== item.id) throw new Error(`открыт тест другой игры (${manualTest.game?.title}), закрой его`);
-      if (mine) await manualTest.open(item, { watchPhone: false });
-      try {
-        const page = await manualTest.check();
-        notes.push(`Страница теста: ${page.progress ?? "прогресс не найден"}, кнопки: ${page.buttons.join(", ") || "нет"}.`);
-        problems.push(...page.problems);
-      } finally { if (mine) await manualTest.close(); }
-    });
-  }
+  const { checked, problems, notes } = await selfcheck({ client, manualTest, listGames, dictionary, loadGame }, args.game);
   if (problems.length) store.log("selfcheck", { problems: problems.join(" | ") });
   return { version: VERSION, ok: !problems.length, checked, problems, ...(notes.length && { notes }),
     ...(problems.length && { hint: "Адреса и поля API — в src/server.js и src/draft.js, страница теста — в src/manual-test.js. Подробности ошибок — ~/.zabava-mcp/log.jsonl." }) };
@@ -356,20 +327,24 @@ tool("zabava_selfcheck", "Самопроверка", "Проверяет, что
 
 tool("manual_test_look", "Посмотреть на тест", "Снимок окна игры (game) или всей страницы (page) и измерения: fps, громкость звука audio.peak (0 — тишина), still = true, если картинка неподвижна.", {
   area: z.enum(["game", "page"]).default("game"),
-}, read, async ({ area }) => manualTest.look(area));
+  full: z.boolean().default(false).describe("Для page: снимок в полном размере и текст всего опросника"),
+  image: z.boolean().default(true).describe("false — только измерения, без снимка"),
+}, read, async ({ area, full, image }) => manualTest.look(area, { full, image }));
 
 const point = z.tuple([z.number(), z.number()]).describe("[x, y] в долях экрана 0..1 или в пикселях последнего снимка game");
-tool("manual_test_play", "Играть", "Выполняет действия игрока по порядку и возвращает снимок игры с измерениями. В каждом шаге одно из: tap, drag, keys, wait_ms. hold_ms — сколько удерживать.", {
+tool("manual_test_play", "Играть", "Выполняет действия игрока по порядку и возвращает снимок игры с измерениями. В каждом шаге одно из: tap, drag, keys, wait_ms; tap и drag вместе — два пальца сразу (бег с прыжком). hold_ms — сколько удерживать. ad: grant или refuse — дождаться рекламы после шага и взять награду или отказаться; без ad реклама закрывается с наградой.", {
   steps: z.array(z.object({
     tap: point.optional(), drag: z.object({ from: point, to: point }).optional(), keys: z.array(z.string()).optional(),
     hold_ms: z.number().int().min(0).max(20_000).optional(), wait_ms: z.number().int().min(0).max(30_000).optional(),
+    ad: z.enum(["grant", "refuse"]).optional(),
   })).min(1).max(40),
-}, { ...write, idempotentHint: false }, async ({ steps }) => manualTest.play(steps));
+  image: z.boolean().default(true).describe("false — вернуть только измерения, без снимка"),
+}, { ...write, idempotentHint: false }, async ({ steps, image }) => manualTest.play(steps, { image }));
 
-tool("manual_test_run", "Пройти разделы", "Проходит разделы подряд, на измеримые вопросы отвечает сам. При needs_answer посмотри снимки и вызови снова с answers по ключам из questions.", {
+tool("manual_test_run", "Пройти разделы", "Проходит разделы подряд, на измеримые вопросы отвечает сам. При needs_answer посмотри снимки и вызови снова с answers по ключам из questions. При error ответы до ошибки — в answered, тест можно продолжать.", {
   answers: z.record(z.string(), z.object({ button: z.enum(["Yes", "No"]), evidence: z.string(), device: z.string().optional() })).optional().describe("evidence — кратко, что видно или измерено. Ключи portrait, landscape, phone отвечают на всю группу сразу"),
   plan: z.record(z.string(), z.unknown()).optional().describe("Замена частей сценария игры, формат в README"),
-  until: z.number().int().min(1).max(8).optional().describe("Остановиться после раздела"),
+  until: z.number().int().min(1).max(8).optional().describe("Остановиться после раздела: он будет сохранён в кабинете"),
 }, { ...write, idempotentHint: false }, async (args) => manualTest.run({ ...args, plan: args.plan && checkScenario(args.plan) }));
 
 tool("phone_wait", "Дождаться телефона", "Проверяет телефон и ждёт, пока его подключат по USB и разблокируют. minutes: 0 — только проверить.", {

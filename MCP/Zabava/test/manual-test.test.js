@@ -32,7 +32,7 @@ test("ответ: нужно наблюдение, а для Mobile — теле
 });
 
 test("самопроверка: кнопки опросника известны, новая надпись заметна", () => {
-  for (const label of ["Yes", "No", "Continue", "Next section", "Start Audio certification", "Cold boot (muted)", "Start Muting Test", "Reload Game", "Finish certification", "Try again"])
+  for (const label of ["Yes", "No", "Continue", "Next section", "Start Audio certification", "Cold boot (muted)", "Start Muting Test", "Reload Game", "Finish certification", "Try again", "Copy link", "Start checklist again", "Continue certification"])
     assert.equal(isKnownButton(label), true, label);
   for (const label of ["Skip section", "Да", "Start audio"]) assert.equal(isKnownButton(label), false, label);
 });

@@ -5,7 +5,7 @@ MCP-серверы, через которые ИИ-агенты работают
 | MCP | Что делает | Версия |
 |---|---|---|
 | [GameDistribution](GameDistribution/README.md) | Заполняет черновик игры на developer.gamedistribution.com: поля, обложки, билд | 2.0.0 |
-| [Zabava](Zabava/README.md) | Заполняет черновик игры на developers.zabava.games (издатель YouTube Playables, прежнее название — MCplay) и проходит «Ручной тест» | 1.5.0 |
+| [Zabava](Zabava/README.md) | Заполняет черновик игры на developers.zabava.games (издатель YouTube Playables, прежнее название — MCplay) и проходит «Ручной тест» | 1.6.0 |
 
 Через MCP идут не все игры: на YouTube Playables и GameDistribution студия выходит через разных издателей, а иногда публикует сама.
 MCP нужен, только когда игра выходит через этот кабинет: издателя уточняй у пользователя.

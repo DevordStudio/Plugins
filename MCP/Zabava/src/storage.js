@@ -59,6 +59,19 @@ export class Store {
     return path;
   }
 
+  /** Последний отчёт теста этой сборки: следующий тест дописывает его, а не заводит новый. */
+  lastReport(gameId, sha256) {
+    const folder = this.folder(gameId);
+    if (!sha256 || !existsSync(folder)) return null;
+    for (const file of readdirSync(folder).filter((name) => name.endsWith(".json")).sort().reverse()) {
+      try {
+        const data = JSON.parse(readFileSync(join(folder, file), "utf8"));
+        if (data.build?.sha256 === sha256 && Array.isArray(data.answers) && Array.isArray(data.sheets)) return { name: file.replace(/\.json$/, ""), file: join(folder, file), data };
+      } catch { /* повреждённый отчёт не мешает начать новый */ }
+    }
+    return null;
+  }
+
   /** Строка журнала. Сбой записи не должен ломать работу инструмента. */
   log(event, data = {}) {
     try {

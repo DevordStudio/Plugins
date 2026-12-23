@@ -142,6 +142,11 @@ export function summarizeModeration(game, version) {
   return filled.length ? Object.fromEntries(filled) : null;
 }
 
+/** Только то, что нужно для решения «что осталось сделать»: без текстов полей. */
+export function shortDraft({ game_id, title, status, archive, verification, manual_test, moderation, missing, ready }) {
+  return { game_id, title, status, archive: archive?.name ?? null, verification: verification.status, manual_test, ...(moderation && { moderation }), missing, ready };
+}
+
 /** Короткий вид черновика и список того, чего не хватает до отправки на модерацию. */
 export function summarizeDraft(game, coverSets = []) {
   const version = game.draft_version;

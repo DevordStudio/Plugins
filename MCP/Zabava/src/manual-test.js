@@ -1,6 +1,8 @@
 // «Ручной тест» кабинета: настоящая страница теста в профиле MCP. Чек-лист сохраняет сам сайт, когда пройдены все разделы.
 import { chromium } from "playwright-core";
 import { SITE, ZabavaError, chromePath } from "./client.js";
+import { summarizeManualTest } from "./draft.js";
+import { closeAd, onlyAd, touchStep } from "./gestures.js";
 import { Phone } from "./phone.js";
 import { patchSave } from "./test-save.js";
 import { Store } from "./storage.js";
@@ -9,9 +11,12 @@ const VIEWPORT = { width: 1600, height: 1500 };
 const PANEL = ":is(.admin-playables-certification-checklist, .admin-playables-certification-success)";
 const ACTIVE = ".admin-playables-certification-step--active, .admin-playables-certification-step--failed";
 const ANSWERS = /^(yes|no|да|нет)$/i;
+/** Пройденный раздел сайт записывает в черновик только по этим кнопкам. */
+const SAVES = /^(Next section|Finish certification)$/i;
+const AD_WAIT_MS = 5000;
 /** Кнопки опросника, которые прогон умеет нажимать. Другая надпись значит, что сайт изменился. */
 const KNOWN_BUTTONS = [/^(Yes|No|Continue|Next section|Finish certification|Start|Start over|Reload Game|Start Muting Test)$/, /^Start .+ certification$/,
-  /^(Retry|Try again)/i, /^Cold boot/, /^(Start from beginning|Start checklist again)$/];
+  /^(Retry|Try again)/i, /^Cold boot/, /^(Start from beginning|Start checklist again|(Start|Complete) manual certification|Continue certification|Run test|Copy link|Copied)$/];
 export const isKnownButton = (label) => KNOWN_BUTTONS.some((pattern) => pattern.test(label.trim()));
 
 /** Страница теста может менять только сам тест. Всё остальное, включая отправку на модерацию, не уходит в сеть. */
@@ -34,42 +39,51 @@ export function isAllowedButton(label) {
   return !/(submit|moderation|publish|отправ|модерац|опублик)/i.test(label) && !/^(next|back|далее|назад)$/i.test(label.trim());
 }
 
-// Вопросы опросника. auto — ответ по измерению, остальные решает агент по снимкам.
-const QUESTIONS = [
-  ["loading_at_game_ready", /gameReady called while non-interactable/i],
-  ["renders_after_zero_viewport", /After the frame expanded/i],
-  ["fills_screen", /completely fill the current screen/i],
-  ["playable", /playable in the current screen/i],
-  ["oriented", /oriented right-side up/i],
-  ["ui_functional", /buttons and UI elements functional/i],
-  ["text_readable", /all text readable/i],
-  ["state_preserved", /maintain its previous state/i],
-  ["has_audio", /Does your game have audio/i],
-  ["muted", /should now be muted/i],
-  ["unmuted", /should now be unmuted/i],
-  ["boot_muted", /starts properly when muted/i],
-  ["boot_unmuted", /starts properly when unmuted/i],
-  ["audio_settings", /separate in-game audio settings/i],
-  ["in_game_mute", /Using in-game mute/i],
-  ["in_game_unmute", /Using in-game unmute/i],
-  ["paused", /While paused, did gameplay/i],
-  ["paused_audio", /While paused, has all audio/i],
-  ["resumed", /After resume, did gameplay/i],
-  ["resumed_audio", /After resume, has audio/i],
-  ["visibility_api", /Page Visibility API/i],
-  ["has_progress", /material game progress/i],
-  ["progress_loaded", /progress correctly loaded/i],
-  ["progress_cleared", /After clearing cloud save/i],
-  ["steady_fps", /steady frame rate/i],
-  ["mouse_only", /using only a mouse/i],
-  ["definitive_end", /definitive end/i],
-  ["completion_clear", /clearly communicate completion/i],
-  ["exit_button", /exit or quit button/i],
-  ["buttons_work", /Do all buttons across/i],
-  ["phone_loaded", /load correctly on your devices/i],
-  ["phone_smooth", /run smoothly on devices/i],
-  ["phone_rotation", /When rotating devices/i],
+// Вопросы опросника с полным текстом кабинета. На измеримые отвечает autoAnswer, на остальные — агент по снимкам.
+export const QUESTIONS = [
+  ["loading_at_game_ready", /gameReady called while non-interactable/i, "Was gameReady called while non-interactable elements were still displayed (splash screens or loading screens)?"],
+  ["renders_after_zero_viewport", /After the frame expanded/i, "After the frame expanded, did the game render normally (not a blank or white screen)?"],
+  ["fills_screen", /completely fill the current screen/i, "Does the game completely fill the current screen?"],
+  ["playable", /playable in the current screen/i, "Is your game playable in the current screen?"],
+  ["oriented", /oriented right-side up/i, "Is the game oriented right-side up?"],
+  ["ui_functional", /buttons and UI elements functional/i, "Are all buttons and UI elements functional, not overlapping, and working as expected?"],
+  ["text_readable", /all text readable/i, "Is all text readable and not overlapping, distorted, or hidden?"],
+  ["state_preserved", /maintain its previous state/i, "The game was resized to a landscape aspect ratio. Did it maintain its previous state and progress?"],
+  ["has_audio", /Does your game have audio/i, "Does your game have audio?"],
+  ["muted", /should now be muted/i, "Your game should now be muted. Is it muted?"],
+  ["unmuted", /should now be unmuted/i, "Your game should now be unmuted. Is it unmuted?"],
+  ["boot_muted", /starts properly when muted/i, "This test checks if the game starts properly when muted. Play through your game and confirm in-game sounds are muted."],
+  ["boot_unmuted", /starts properly when unmuted/i, "This test checks if the game starts properly when unmuted. Play through your game and confirm in-game sounds are audible."],
+  ["audio_settings", /separate in-game audio settings/i, "Does your game have separate in-game audio settings (music / SFX)?"],
+  ["in_game_mute", /Using in-game mute/i, "Using in-game mute, are in-game sounds inaudible?"],
+  ["in_game_unmute", /Using in-game unmute/i, "Using in-game unmute, are in-game sounds audible?"],
+  ["paused", /While paused, did gameplay/i, "While paused, did gameplay, music, network activity, and rendering stop?"],
+  ["paused_audio", /While paused, has all audio/i, "While paused, has all audio stopped?"],
+  ["resumed", /After resume, did gameplay/i, "After resume, did gameplay, animation, and input work again?"],
+  ["resumed_audio", /After resume, has audio/i, "After resume, has audio resumed?"],
+  ["visibility_api", /Page Visibility API/i, "Does your game use the web Page Visibility API for pause/resume? (YouTube requires No — use onPause/onResume only.)"],
+  ["has_progress", /material game progress/i, "Does your game allow players to make material game progress that they would expect to be saved (example: levels completed)?"],
+  ["progress_loaded", /progress correctly loaded/i, "Was your game progress correctly loaded from the save data?"],
+  ["progress_cleared", /After clearing cloud save/i, "After clearing cloud save, did the game start from the beginning without previous progress?"],
+  ["steady_fps", /steady frame rate/i, "Does the game maintain a steady frame rate without crashes or drastic performance drops?"],
+  ["mouse_only", /using only a mouse/i, "Can all interactions be performed using only a mouse?"],
+  ["definitive_end", /definitive end/i, "Does your game have a definitive end (final level or story completion)?"],
+  ["completion_clear", /clearly communicate completion/i, "At the end, does the game clearly communicate completion without freezing or crashing?"],
+  ["exit_button", /exit or quit button/i, "Does your game have an in-game exit or quit button? (Playables disallow this.)"],
+  ["buttons_work", /Do all buttons across/i, "Do all buttons across menus, settings, and overlays work correctly?"],
+  ["phone_loaded", /load correctly on your devices/i, "Did the game load correctly on your devices?"],
+  ["phone_smooth", /run smoothly on devices/i, "Does the game run smoothly on devices without errors or crashing?"],
+  ["phone_rotation", /When rotating devices/i, "When rotating devices, do controls and graphics adapt without issues?"],
 ];
+/** Здесь «Yes» значит, что в игре проблема: раздел проходит при «No». */
+const PASS_ON_NO = ["loading_at_game_ready", "visibility_api", "exit_button"];
+
+/** Текст вопроса для агента. current — то, что сейчас показывает кабинет: оно важнее текста из таблицы. */
+export function questionText(id, current) {
+  const known = QUESTIONS.find(([key]) => key === id?.replace(/_(portrait|landscape)$/, ""))?.[2];
+  const text = current?.replace(/ \| Yes \| No$/, "") || known || "";
+  return PASS_ON_NO.includes(id) ? `${text} [«Yes» = в игре проблема]` : text;
+}
 
 export function questionId(step) {
   const id = QUESTIONS.find(([, pattern]) => pattern.test(step ?? ""))?.[0];
@@ -96,32 +110,43 @@ export function brief({ audio, console_errors, visibility_listeners, canvas, sti
   return { ...rest, ...(still && { still }), ...(audio && { peak: audio.peak }), ...(console_errors?.length && { console_errors }) };
 }
 
-/** Ответ по измерению. null — измерение не прошло, решает агент. */
-export function autoAnswer(id, m) {
-  const peak = m.audio?.peak ?? 0;
-  const loud = peak > LOUD;
-  const silent = peak === 0;
-  const yes = (ok, evidence) => ok ? { button: "Yes", evidence } : null;
+/** Ответ по измерению: answer, если выполнены все условия, иначе failed — какие не выполнены. */
+export function judge(id, m) {
+  const peak = m.audio?.peak ?? 0, before = m.before?.audio?.peak ?? 0;
+  const loud = [peak > LOUD, `звука нет: пик ${peak}`], silent = [peak === 0, `звук есть: пик ${peak}, ожидался 0`];
+  const wasLoud = [before > LOUD, `звука не было ещё до проверки: пик ${before}`];
+  const running = [m.fps > 0, "игра не рисует кадры: 0 fps"], acted = [m.acted, "в сценарии нет действий для этого шага"];
+  const yes = (evidence, ...conditions) => {
+    const failed = conditions.filter(([ok]) => !ok).map(([, text]) => text);
+    return failed.length ? { failed } : { answer: { button: "Yes", evidence } };
+  };
   switch (id) {
     // Пустой экран сжимается почти в ноль, игровая сцена — нет
-    case "renders_after_zero_viewport": return yes(m.detail > 0.08 && m.fps >= 20, `После запуска в 0×0 экран не пустой (${m.detail} байт на пиксель), ${m.fps} fps`);
-    case "has_audio": return yes(loud, `Измерена громкость игры: пик ${peak}`);
-    case "muted": return yes(silent && m.before?.audio?.peak > LOUD, `После mute платформы пик упал с ${m.before?.audio?.peak} до 0`);
-    case "unmuted": return yes(loud, `После unmute платформы пик вернулся: ${peak}`);
-    case "boot_muted": return yes(silent && m.fps > 0, `Запуск без звука: пик 0, игра идёт, ${m.fps} fps`);
-    case "boot_unmuted": return yes(loud && m.fps > 0, `Запуск со звуком: пик ${peak}, ${m.fps} fps`);
-    case "in_game_mute": return yes(silent && m.acted, "Звук выключен в настройках игры: измеренный пик 0");
-    case "in_game_unmute": return yes(loud && m.acted, `Звук включён в настройках игры: пик ${peak}`);
-    case "paused": return yes(m.still && m.fps === 0 && !m.still_loading, "На паузе 0 fps, два снимка совпадают побайтно, загрузок нет");
-    case "paused_audio": return yes(silent && m.before?.audio?.peak > LOUD, `До паузы пик ${m.before?.audio?.peak}, на паузе 0, AudioContext ${m.audio?.context ?? "нет"}`);
-    case "resumed": return yes(m.fps > 0 && m.acted && m.moved, `После resume ${m.fps} fps, действия игрока меняют картинку`);
-    case "resumed_audio": return yes(loud, `После resume звук вернулся: пик ${peak}`);
-    case "visibility_api": return m.visibility_listeners === 0 ? { button: "No", evidence: "Игра не подписалась ни на одно событие visibilitychange" } : null;
-    case "steady_fps": return yes(m.played?.fps >= 30 && m.played.longest_frame_ms < 250 && !m.console_errors?.length,
-      `Во время игры ${m.played?.fps} fps, самый долгий кадр ${m.played?.longest_frame_ms} мс, ошибок в консоли нет`);
-    default: return null;
+    case "renders_after_zero_viewport": return yes(`После запуска в 0×0 экран не пустой (${m.detail} байт на пиксель), ${m.fps} fps`,
+      [m.detail > 0.08, `экран похож на пустой: ${m.detail ?? 0} байт на пиксель, нужно больше 0,08`], [m.fps >= 20, `${m.fps ?? 0} fps, нужно от 20`]);
+    case "has_audio": return yes(`Измерена громкость игры: пик ${peak}`, loud);
+    case "muted": return yes(`После mute платформы пик упал с ${before} до 0`, silent, wasLoud);
+    case "unmuted": return yes(`После unmute платформы пик вернулся: ${peak}`, loud);
+    case "boot_muted": return yes(`Запуск без звука: пик 0, игра идёт, ${m.fps} fps`, silent, running);
+    case "boot_unmuted": return yes(`Запуск со звуком: пик ${peak}, ${m.fps} fps`, loud, running);
+    case "in_game_mute": return yes("Звук выключен в настройках игры: измеренный пик 0", acted, silent);
+    case "in_game_unmute": return yes(`Звук включён в настройках игры: пик ${peak}`, acted, loud);
+    case "paused": return yes("На паузе 0 fps, два снимка совпадают побайтно, загрузок нет", [m.fps === 0, `кадры ещё идут: ${m.fps ?? "нет данных о"} fps`],
+      [m.still, "два снимка подряд различаются: что-то на экране меняется"], [!m.still_loading, `идёт загрузка: ${m.still_loading?.join(", ")}`]);
+    case "paused_audio": return yes(`До паузы пик ${before}, на паузе 0, AudioContext ${m.audio?.context ?? "нет"}`, silent, wasLoud);
+    case "resumed": return yes(`После resume ${m.fps} fps, действия игрока меняют картинку`, running, acted, [!m.acted || m.moved, "после действий картинка не изменилась"]);
+    case "resumed_audio": return yes(`После resume звук вернулся: пик ${peak}`, loud);
+    case "visibility_api": return m.visibility_listeners === 0 ? { answer: { button: "No", evidence: "Игра не подписалась ни на одно событие visibilitychange" } }
+      : { failed: [`подписок на visibilitychange: ${m.visibility_listeners ?? "не измерено"}`] };
+    case "steady_fps": return yes(`Во время игры ${m.played?.fps} fps, самый долгий кадр ${m.played?.longest_frame_ms} мс, ошибок в консоли нет`,
+      [m.played, "в сценарии нет gameplay: плавность не измерена"], [!m.played || m.played.fps >= 30, `${m.played?.fps} fps, нужно от 30`],
+      [!m.played || m.played.longest_frame_ms < 250, `самый долгий кадр ${m.played?.longest_frame_ms} мс, нужно меньше 250`],
+      [!m.console_errors?.length, "в консоли есть ошибки"], [!m.runtime_errors, "кабинет показывает ошибки игры (runtime_alerts)"]);
+    default: return {};
   }
 }
+/** null — измерение не прошло, решает агент. */
+export const autoAnswer = (id, m) => judge(id, m).answer ?? null;
 
 /** Ответ «да/нет» — заявление тестировщика, поэтому без наблюдения он не принимается, а «Mobile» — без телефона. */
 export function checkAnswer({ button, evidence, device }, section) {
@@ -193,6 +218,9 @@ const readProbe = () => {
   };
 };
 
+const GONE = Symbol("кнопка исчезла");
+const sameBox = (a, b) => !!a && !!b && ["x", "y", "width", "height"].every((key) => Math.abs(a[key] - b[key]) < 1);
+const isCheckForm = (request) => request.method() === "POST" && /\/manual-test-checklist$/.test(new URL(request.url()).pathname);
 const fileName = (request) => new URL(request.url()).pathname.split("/").pop() || "/";
 
 export class ManualTest {
@@ -209,11 +237,27 @@ export class ManualTest {
   #saveNote;
   #readingSave = false;
   #plan = {};
+  #passed = { game: null, scenario: null, plan: {} }; // замены сценария, переданные в run: переживают повторное открытие теста
   #given = {};
+  #used = {}; // ответы агента в текущем разделе: после переоткрытия раздел начинается сначала
   #run = {};
+  #ads = {};
+  #alerts = new Map();
+  #reopened = 0; // в текущем разделе
+  #reopenedTotal = 0;
+  #box;
+  #touch;
+  #unsaved = false;
+  #answeredBefore = 0;
   #report;
 
-  constructor(client, phone = new Phone(), store = new Store()) { this.client = client; this.phone = phone; this.store = store; }
+  constructor(client, phone = new Phone(), store = new Store(), { reopenPauses = [5000, 20_000], saveTimeout = 10_000 } = {}) {
+    this.client = client;
+    this.phone = phone;
+    this.store = store;
+    this.reopenPauses = reopenPauses;
+    this.saveTimeout = saveTimeout;
+  }
 
   /** Сценарий с заменами, переданными в этом тесте: его сохраняет manual_test_save_scenario. */
   get plan() { return this.#plan; }
@@ -230,7 +274,6 @@ export class ManualTest {
       const page = this.#page = await context.newPage();
       this.#game = game;
       this.#blocked = [];
-      this.#answers = [];
       this.#console = [];
       this.#loading.clear();
       this.#failed = [];
@@ -238,14 +281,18 @@ export class ManualTest {
       this.#testSave = undefined;
       this.#savePatch = undefined;
       this.#saveNote = undefined;
-      this.#plan = { ...scenario.plan };
+      if (this.#passed.game !== game.id || this.#passed.scenario !== scenario.name) this.#passed = { game: game.id, scenario: scenario.name, plan: {} };
+      this.#plan = { ...scenario.plan, ...this.#passed.plan };
       this.#given = {};
+      this.#used = {};
       this.#run = {};
-      const archive = game.draft_version?.archive;
-      this.#report = { name: new Date().toISOString().slice(0, 19).replace(/:/g, "-"), file: null, sheets: 0, data: {
-        game: { id: game.id, title: game.title },
-        build: archive ? { name: archive.original_name, sha256: archive.checksum, archive_id: archive.id } : null,
-        scenario: scenario.name, started_at: new Date().toISOString(), status: "open", answers: this.#answers, sheets: [] } };
+      this.#ads = {};
+      this.#alerts.clear();
+      this.#reopened = 0;
+      this.#box = undefined;
+      this.#touch = undefined;
+      this.#unsaved = false;
+      this.#openReport(game, scenario.name, restart || !watchPhone); // самопроверка чужой отчёт не дописывает
       page.once("close", () => this.client.hold(false));
       page.on("console", (message) => {
         if (message.type() !== "error") return;
@@ -281,11 +328,7 @@ export class ManualTest {
       });
       await page.addInitScript(probe);
       await page.setViewportSize(VIEWPORT);
-      await page.goto(`${SITE}/testing/games/${game.id}?step=manual_test`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await page.locator(PANEL).first().waitFor({ timeout: 45_000 });
-      // До ответа сервера страница показывает «0 из 8»: раздел, начатый в этот момент, стёр бы пройденные
-      await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
-      await page.waitForTimeout(1500);
+      await this.#enter();
       if (restart) await this.#restart();
     } catch (error) {
       await this.#closePage();
@@ -293,7 +336,49 @@ export class ManualTest {
       throw error instanceof ZabavaError ? error : new ZabavaError("Раздел «Ручной тест» не открылся. Проверь, что «Детали», «Возрастной рейтинг» и «Проверка» готовы.");
     }
     const phoneState = await phone;
-    return { progress: (await this.state()).progress, scenario: scenario.name ?? "нет, действия передай в plan", phone: this.#phoneNote(phoneState) };
+    const kept = Object.keys(this.#passed.plan);
+    return { progress: (await this.state()).progress, scenario: scenario.name ?? "нет, действия передай в plan", ...(kept.length && { plan_kept: kept }), phone: this.#phoneNote(phoneState) };
+  }
+
+  async #enter() {
+    const page = this.#page;
+    await page.goto(`${SITE}/testing/games/${this.#game.id}?step=manual_test`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator(PANEL).first().waitFor({ timeout: 45_000 });
+    // До ответа сервера страница показывает «0 из 8»: раздел, начатый в этот момент, стёр бы пройденные
+    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+
+  /** Файлы превью иногда не качаются вовсе, помогает открыть раздел ещё раз. План, ответы и отчёт остаются. */
+  async #reopen(measured) {
+    const network = measured.still_loading || measured.failed_files || !measured.canvas;
+    if (!network || this.#reopened >= this.reopenPauses.length) return false;
+    await this.#page.waitForTimeout(this.reopenPauses[this.#reopened++]);
+    this.#reopenedTotal++;
+    this.#loading.clear();
+    this.#failed = [];
+    this.#testSave = undefined;
+    this.#box = undefined;
+    this.#run = { views: this.#run.views };
+    this.#given = { ...this.#used, ...this.#given };
+    await this.#enter();
+    return true;
+  }
+
+  /** Один отчёт на сборку: повторное открытие дописывает его. Новый — для новой сборки и после сброса теста. */
+  #openReport(game, scenario, restart) {
+    const archive = game.draft_version?.archive;
+    const now = new Date().toISOString();
+    const last = !restart && archive ? this.store.lastReport(game.id, archive.checksum) : null;
+    this.#report = last ? { ...last, sheets: Math.max(0, ...last.data.sheets.map((name) => Number(name.match(/-(\d+)\.jpg$/)?.[1] ?? 0))) } : { name: now.slice(0, 23).replace(/[:.]/g, "-"), file: null, sheets: 0, data: {
+      game: { id: game.id, title: game.title },
+      build: archive ? { name: archive.original_name, sha256: archive.checksum, archive_id: archive.id } : null,
+      scenario, started_at: now, status: "open", answers: [], sheets: [] } };
+    const { data } = this.#report;
+    delete data.closed_at;
+    data.opened = [...data.opened ?? [], now];
+    this.#answers = data.answers;
+    this.#answeredBefore = data.answers.length;
   }
 
   #phoneNote({ ready, problem }) { return ready ? "готов" : problem; }
@@ -314,12 +399,20 @@ export class ManualTest {
   }
 
   async close({ full = false } = {}) {
+    let saved = {};
+    if (this.isOpen) try {
+      // Раздел пройден, но «Next section» не нажали: кабинет его не сохранил бы
+      const button = (await this.state()).buttons.find((label) => SAVES.test(label));
+      if (button) await this.#saveSection(button);
+      saved = await this.#checkSaved();
+    } catch (error) { saved = { not_saved: `Сохранение не проверено: ${String(error.message).split("\n")[0]} Посмотри manual_test в get_draft.` }; }
     await this.#closePage();
     const { restored } = await this.phone.stop();
     if (this.#report?.file) this.#saveReport({ closed_at: new Date().toISOString() });
     const report = this.#report?.file;
     this.#report = undefined;
-    return { game: this.#game?.title ?? null, answered: this.#answers.length, ...(full && { answers: this.#answers }), ...(report && { report }),
+    const alerts = this.#alertList();
+    return { game: this.#game?.title ?? null, answered: this.#answers.length - this.#answeredBefore, ...saved, ...(alerts.length && { runtime_alerts: alerts }), ...(full && { answers: this.#answers }), ...(report && { report }),
       phone: restored ? "настройки как до теста" : "настройки вернутся, когда телефон подключат" };
   }
 
@@ -328,7 +421,7 @@ export class ManualTest {
     const report = this.#report;
     if (!report) return;
     try {
-      Object.assign(report.data, changes);
+      Object.assign(report.data, changes, this.#alerts.size && { runtime_alerts: this.#alertList() });
       if (sheet) {
         const name = `${report.name}-${String(++report.sheets).padStart(2, "0")}.jpg`;
         this.store.write(this.#game.id, name, sheet, report.file ? [report.file] : []);
@@ -363,16 +456,44 @@ export class ManualTest {
     return this.#page;
   }
 
-  async #frameBox() {
-    const page = this.#require();
-    const frames = page.locator("iframe");
+  async #findFrame() {
+    const frames = this.#require().locator("iframe");
     for (let index = 0; index < await frames.count(); index++) {
       const frame = frames.nth(index);
       await frame.scrollIntoViewIfNeeded().catch(() => {});
       const box = await frame.boundingBox();
-      if (box && box.width > 100 && box.height > 100) return box;
+      if (box && box.width > 100 && box.height > 100) return { frame, box };
     }
     return null;
+  }
+
+  /** Окно игры с устоявшимся размером: после поворота кабинет меняет его не сразу, и нажатия попадали мимо. */
+  async #gameFrame() {
+    let found = await this.#findFrame();
+    if (!found || sameBox(found.box, this.#box)) return found && { ...found, stable: true };
+    let equal = 0;
+    for (const end = Date.now() + 5000; equal < 3 && Date.now() < end;) {
+      await this.#page.waitForTimeout(150);
+      const next = await this.#findFrame();
+      if (!next) return null;
+      equal = sameBox(next.box, found.box) ? equal + 1 : 0;
+      found = next;
+    }
+    this.#box = equal === 3 ? found.box : undefined;
+    return { ...found, stable: equal === 3 };
+  }
+
+  async #frameBox() { return (await this.#gameFrame())?.box ?? null; }
+
+  /** Поверх игры кабинет кладёт свои кнопки («Full screen»): нажатие в такую точку ушло бы не в игру. */
+  async #checkPoint(frame, [x, y], shown) {
+    const cover = await frame.evaluate((iframe, [x, y]) => {
+      const top = document.elementFromPoint(x, y);
+      if (top === iframe) return null;
+      const button = top?.closest("button, a, [role=button]") ?? top;
+      return button ? (button.getAttribute("aria-label") || button.innerText?.trim().slice(0, 40) || button.className || button.tagName) : "край страницы";
+    }, [x, y]);
+    if (cover) throw new ZabavaError(`Точка ${shown} не в игре: её закрывает «${cover}». Нажатие не сделано, выбери точку рядом.`);
   }
 
   async #metrics() {
@@ -382,8 +503,25 @@ export class ManualTest {
     return found.find((item) => item.canvas) ?? null;
   }
 
+  /** Панель «Runtime integrity alerts»: строки пропадают после перезапуска игры, поэтому копятся здесь. */
+  async #readAlerts() {
+    const rows = await this.#page.evaluate(async () => {
+      const root = document.querySelector(".admin-runtime-alert") ?? [...document.querySelectorAll("[role=alert]")].find((item) => /Runtime integrity alerts/i.test(item.innerText));
+      if (!root) return [];
+      const toggle = root.querySelector(".admin-runtime-alert__toggle");
+      if (toggle && !root.querySelector(".admin-runtime-alert__list--expanded")) { toggle.click(); await new Promise((resolve) => setTimeout(resolve, 60)); }
+      const found = [...root.querySelectorAll(".admin-runtime-alert__row")].map((row) => [/--error/.test(row.className) ? "error" : "warning", row.innerText.trim()]);
+      return found.length ? found : [["warning", root.innerText.replace(/\s*\n\s*/g, " | ").trim()]];
+    }).catch(() => []);
+    // Одно и то же сообщение с другими числами — та же строка
+    for (const [kind, text] of rows) if (text && this.#alerts.size < 20) this.#alerts.set(text.replace(/\d+/g, "#"), { kind, text: text.slice(0, 300) });
+  }
+
+  #alertList() { return [...this.#alerts.values()].map(({ kind, text }) => `${kind}: ${text}`); }
+
   async state() {
     const page = this.#require();
+    await this.#readAlerts();
     const panel = await page.evaluate(([selector, active]) => {
       const root = document.querySelector(selector);
       if (!root) return null;
@@ -403,47 +541,66 @@ export class ManualTest {
       buttons: (panel?.buttons ?? []).filter(isAllowedButton),
       ...(this.#mobileLink && { mobile_link: this.#mobileLink }),
       ...(this.#blocked.length && { blocked_requests: [...new Set(this.#blocked)] }),
+      ...(this.#alerts.size && { runtime_alerts: this.#alertList() }),
     };
   }
 
-  /** area: game — только окно игры (координаты для manual_test_play), page — страница целиком. */
-  async look(area = "game") {
+  /**
+   * area: game — только окно игры (координаты для manual_test_play), page — страница целиком.
+   * Страница по умолчанию кратко: снимок вдвое меньше и без текста всего опросника; full — как есть. image: false — только измерения.
+   */
+  async look(area = "game", { full = false, image: wanted = true } = {}) {
     const page = this.#require();
+    const { questionnaire, ...state } = await this.state();
     const box = await this.#frameBox();
-    const clip = area === "game" && box ? {
-      x: Math.max(0, box.x), y: Math.max(0, box.y),
-      width: Math.min(box.width, VIEWPORT.width - box.x), height: Math.min(box.height, VIEWPORT.height - box.y),
-    } : undefined;
-    const shoot = () => page.screenshot({ type: "jpeg", quality: 80, clip, scale: "css", timeout: 20_000 });
+    const shoot = () => area === "game" && box ? this.#shoot() : page.screenshot({ type: "jpeg", quality: 80, scale: "css", timeout: 20_000 });
     const first = await shoot();
     await page.waitForTimeout(700);
-    const image = await shoot();
+    const second = await shoot();
+    const { console_errors, ...network } = { ...this.#network(), console_errors: this.#console.slice(-5) };
     return {
-      image,
+      ...(wanted && second && { image: area === "page" && !full ? await this.#smallPage() : second }),
       info: {
-        ...(area === "page" ? await this.state() : {}),
+        ...(area === "page" ? { ...state, ...(full && { questionnaire }) } : state.runtime_alerts && { runtime_alerts: state.runtime_alerts }),
         game: box ? {
-          width: Math.round(box.width), height: Math.round(box.height), still: first.equals(image),
-          ...(await this.#metrics()), ...this.#network(), console_errors: this.#console.slice(-5),
+          width: Math.round(box.width), height: Math.round(box.height), still: !!first && !!second && first.equals(second),
+          ...(await this.#metrics()), ...network, ...(console_errors.length && { console_errors }),
         } : "Игра не загружена",
       },
     };
   }
 
+  async #smallPage() {
+    const session = await this.#page.context().newCDPSession(this.#page);
+    try {
+      const { cssVisualViewport: { pageX, pageY } } = await session.send("Page.getLayoutMetrics");
+      const { data } = await session.send("Page.captureScreenshot", { format: "jpeg", quality: 75, clip: { x: pageX, y: pageY, ...VIEWPORT, scale: 0.5 } });
+      return Buffer.from(data, "base64");
+    } finally { await session.detach().catch(() => {}); }
+  }
+
   /** Действия игрока; координаты — в пикселях снимка окна игры. */
-  async play(steps) {
+  async play(steps, { image = true } = {}) {
     const page = this.#require();
     for (const step of steps) {
-      await this.#skipAd();
-      const box = await this.#frameBox();
-      if (!box) throw new ZabavaError("Игра не загружена: начни раздел в опроснике.");
+      if (!onlyAd(step)) await this.#closeAd("grant");
+      const game = await this.#gameFrame();
+      if (!game) throw new ZabavaError("Игра не загружена: начни раздел в опроснике.");
+      const { frame, box, stable } = game;
       const point = ([x, y]) => {
         // Доли экрана: размер окна игры в разных разделах разный
         if (x <= 1 && y <= 1) return [box.x + x * box.width, box.y + y * box.height];
         if (x < 0 || y < 0 || x > box.width || y > box.height) throw new ZabavaError(`Точка ${x},${y} вне окна игры ${Math.round(box.width)}×${Math.round(box.height)}.`);
         return [box.x + x, box.y + y];
       };
-      if (step.tap) {
+      const starts = [step.tap, step.drag?.from].filter(Boolean);
+      if (starts.length && !stable) throw new ZabavaError("Размер окна игры всё ещё меняется, нажатие не сделано. Повтори позже.");
+      for (const start of starts) await this.#checkPoint(frame, point(start), start.join(","));
+      if (step.tap && step.drag) {
+        // Мышь одна, поэтому бег с прыжком — это два пальца
+        this.#touch ??= await page.context().newCDPSession(page);
+        await touchStep((type, touchPoints) => this.#touch.send("Input.dispatchTouchEvent", { type, touchPoints }), step, point);
+      } else if (step.tap) {
         await page.mouse.move(...point(step.tap));
         await page.mouse.down();
         await page.waitForTimeout(step.hold_ms ?? 120);
@@ -462,12 +619,19 @@ export class ManualTest {
         await page.waitForTimeout(step.hold_ms ?? 150);
         for (const key of [...step.keys].reverse()) await page.keyboard.up(key);
       } else {
-        await page.waitForTimeout(step.wait_ms ?? (step.shot ? 0 : 1000));
+        await page.waitForTimeout(step.wait_ms ?? (step.shot || step.ad ? 0 : 1000));
       }
       await page.waitForTimeout(150);
-      if (step.shot) { await this.#skipAd(); this.#run.views?.push({ name: step.shot, image: await this.#shoot() }); }
+      if (step.ad) for (const end = Date.now() + AD_WAIT_MS; !await this.#closeAd(step.ad);) {
+        if (Date.now() > end) { this.#ads["реклама не появилась"] = (this.#ads["реклама не появилась"] ?? 0) + 1; break; }
+        await page.waitForTimeout(300);
+      }
+      if (step.shot) { await this.#closeAd("grant"); this.#run.views?.push({ name: step.shot, image: await this.#shoot() }); }
     }
-    return this.#run.views ? null : this.look("game");
+    if (this.#run.views) return null;
+    const result = await this.look("game", { image });
+    if (Object.keys(this.#ads).length) result.info.ads = { ...this.#ads };
+    return result;
   }
 
   /** Первое чтение берёт настоящий сейв с сервера и правит его, дальше сейв живёт в памяти. */
@@ -492,17 +656,20 @@ export class ManualTest {
       headers: origin ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true" } : {} });
   }
 
-  /** Заглушка рекламы кабинета закрывает игру: дальше играть можно только после неё. */
-  async #skipAd() {
+  /** Заглушка рекламы кабинета закрывает игру: дальше играть можно только после неё. Кнопки считаются в ads. */
+  async #closeAd(choice) {
+    let closed = false;
     for (const frame of this.#page.frames().slice(1)) {
-      const skipped = await Promise.race([
-        frame.evaluate(() => { const button = [...document.querySelectorAll("#__mcplayAdBreakOverlay button")].at(-1); button?.click(); return !!button; }).catch(() => false),
-        new Promise((resolve) => setTimeout(resolve, 1500, false)),
+      const label = await Promise.race([
+        frame.evaluate(closeAd, choice).catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, 1500, null)),
       ]);
-      if (!skipped) continue;
-      this.#run.ads = (this.#run.ads ?? 0) + 1;
+      if (!label) continue;
+      closed = true;
+      this.#ads[label] = (this.#ads[label] ?? 0) + 1;
       await this.#page.waitForTimeout(400);
     }
+    return closed;
   }
 
   async #shoot() {
@@ -567,6 +734,7 @@ export class ManualTest {
     const given = expandAnswers(answers);
     const unknown = Object.keys(given).filter((id) => !KNOWN.has(id));
     if (unknown.length) throw new ZabavaError(`Нет таких вопросов: ${unknown.join(", ")}. Ключи бери из questions.`);
+    this.#passed.plan = { ...this.#passed.plan, ...plan };
     this.#plan = { ...this.#plan, ...plan };
     this.#given = { ...this.#given, ...given };
     this.#run.views = [];
@@ -578,30 +746,45 @@ export class ManualTest {
     const started = Date.now();
     const log = [];
     const click = async (button, wait_ms) => { await this.#click(button); await page.waitForTimeout(wait_ms); };
+    const reopenedBefore = this.#reopenedTotal;
+    let asked;
+    // Ответ засчитан, только когда вопрос сменился: пока игра перезапускается, кабинет нажатия не принимает
+    const settle = (step) => {
+      if (!asked || questionId(step) === asked) return;
+      if (this.#given[asked]) this.#used[asked] = this.#given[asked];
+      delete this.#given[asked];
+      asked = undefined;
+    };
     const finish = async (status, extra = {}) => {
+      const saved = await this.#checkSaved();
       const state = await this.state();
-      const image = await this.#sheet(views);
+      const image = await this.#sheet(views).catch((error) => { this.store.log("sheet_failed", { error: error.message }); });
+      settle(state.current_step ?? "");
       this.#saveReport({ status, progress: state.progress }, image);
-      return { image, info: { status, progress: state.progress, seconds: Math.round((Date.now() - started) / 1000), ...(log.length && { answered: log.join(", ") }), ...extra,
-        ...(this.#run.ads && { ads_skipped: this.#run.ads }), phone: this.#phoneNote(this.phone.last), ...(this.#saveNote && { test_save: this.#saveNote }),
+      return { image, info: { status, progress: state.progress, seconds: Math.round((Date.now() - started) / 1000), ...(log.length && { answered: log.join(", ") }), ...saved, ...extra,
+        ...(this.#reopenedTotal > reopenedBefore && { reopened: this.#reopenedTotal - reopenedBefore }), ...(this.#alerts.size && { runtime_alerts: this.#alertList() }),
+        ...(Object.keys(this.#ads).length && { ads: { ...this.#ads } }), phone: this.#phoneNote(this.phone.last), ...(this.#saveNote && { test_save: this.#saveNote }),
         ...(this.#blocked.length && { blocked_requests: [...new Set(this.#blocked)] }) } };
     };
-    let idleSince = Date.now(), lastStep, previous;
+    let idleSince = Date.now(), lastStep, previous, gone = 0, repeats = 0;
 
-    while (true) {
+    while (true) try {
       const state = await this.state();
       const step = state.current_step ?? "";
       const section = Number(state.progress?.match(/\d+/)?.[0] ?? 0);
       const has = (pattern) => state.buttons.find((button) => pattern.test(button));
       if (step !== lastStep) { idleSince = Date.now(); lastStep = step; }
+      settle(step);
       if (Date.now() - started > max_seconds * 1000) return finish("time_limit", { current_step: step, hint: "Вызови manual_test_run ещё раз, тест продолжится." });
 
       if (/ 8 of 8 /.test(` ${state.progress} `) && !step) return finish("finished");
-      if (has(/^Finish certification$/)) { await click("Finish certification", 2500); continue; }
-      if (has(/^Next section$/)) {
-        if (section >= until) return finish("section_done");
+      // Раздел сохраняется только этой кнопкой, поэтому она нажимается и перед остановкой
+      const save = has(SAVES);
+      if (save) {
+        await this.#saveSection(save);
         this.#run = { views };
-        await click("Next section", 800);
+        this.#used = {};
+        this.#reopened = 0;
         continue;
       }
       const start = has(/^Start .+ certification$/);
@@ -613,14 +796,21 @@ export class ManualTest {
         await click(start, 500);
         continue;
       }
-      if (has(/^(Retry|Try again)/i) || (has(/^Start over$/) && !has(/^Next section$/)))
-        return finish("failed", { current_step: step, questionnaire: state.questionnaire.slice(-900), measured: await this.#measure() });
+      if (has(/^(Retry|Try again)/i) || has(/^Start over$/)) {
+        const measured = await this.#measure();
+        // Файлы не скачались, и кабинет перестал ждать игру: это сеть, а не отказ игры
+        if (/did not reach this step in time/i.test(state.questionnaire) && await this.#reopen(measured)) { idleSince = Date.now(); lastStep = previous = undefined; continue; }
+        return finish("failed", { current_step: step, questionnaire: state.questionnaire.slice(-900), measured });
+      }
 
       const missing = /has not called gameReady in 30 seconds/.test(step);
-      if (missing || (!has(/^(Yes|No|Continue|Reload Game|Cold boot|Start)/) && Date.now() - idleSince > 75_000)) {
+      // «Start checklist again» видна всегда и ходом теста не считается; память кабинет меряет на сервере, это дольше
+      const waiting = !has(/^(Yes|No|Continue|Reload Game|Cold boot.*|Start|Start Muting Test)$/);
+      if (missing || (waiting && Date.now() - idleSince > (/heap/i.test(step) ? 180_000 : 75_000))) {
+        const measured = await this.#measure();
+        if (await this.#reopen(measured)) { idleSince = Date.now(); lastStep = previous = undefined; continue; }
         views.push({ name: "игра не загрузилась", image: await this.#shoot() });
-        return finish("stuck", { current_step: step, measured: await this.#measure(),
-          hint: "Если есть still_loading, это сеть: открой тест заново через manual_test_open, раздел начнётся сначала." });
+        return finish("stuck", { current_step: step, measured, hint: "Если есть still_loading, это сеть: раздел уже открывался заново. Вызови manual_test_open через несколько минут, план сохранится." });
       }
 
       // Кадр в момент gameReady: до него и сразу после
@@ -677,22 +867,61 @@ export class ManualTest {
       if (has(/^Yes$/)) {
         const id = questionId(step);
         let answer = this.#given[id] ?? this.#plan.facts?.[id];
+        repeats = asked === id ? repeats + 1 : 0;
+        if (repeats === 8) return finish("error", { error: `Кабинет не принимает ответ на вопрос ${id}.`, current_step: step });
         if (!answer) {
           const measured = await this.#prepare(id);
-          answer = this.#given[id] ?? autoAnswer(id, measured);
+          const { answer: auto, failed } = judge(id, measured);
+          answer = auto;
           if (!answer) {
             const group = GROUPS.find((ids) => ids.includes(id)) ?? [id];
             if (!id) this.store.log("unknown_question", { step });
-            return finish("needs_answer", { questions: group.slice(group.indexOf(id)).filter((name) => !this.#plan.facts?.[name]), ...(!id && { current_step: step }), measured: brief(measured) });
+            const questions = group.slice(group.indexOf(id)).filter((name) => !this.#plan.facts?.[name]);
+            return finish("needs_answer", { ...(id ? { questions: Object.fromEntries(questions.map((name) => [name, questionText(name, name === id ? step : undefined)])) } : { questions: {}, current_step: step }),
+              ...(failed && { not_auto: failed }), measured: brief(measured) });
           }
         }
-        delete this.#given[id];
-        await this.answer({ ...answer, ...(section === 8 && !answer.device && this.#run.phone && { device: this.#run.phone.device }), wait_ms: 400, quiet: true });
-        log.push(`${id}=${answer.button}`);
+        await this.answer({ ...answer, ...(section === 8 && !answer.device && this.#run.phone && { device: this.#run.phone.device }), wait_ms: 400, quiet: true, id });
+        asked = id;
+        gone = 0;
+        if (log.at(-1) !== `${id}=${answer.button}`) log.push(`${id}=${answer.button}`);
         continue;
       }
       await page.waitForTimeout(300);
+    } catch (error) {
+      // Кабинет убрал кнопку между чтением и нажатием: перечитать страницу и продолжить
+      if (error[GONE] && ++gone < 20) { await page.waitForTimeout(500); continue; }
+      this.store.log("run_error", { error: String(error.message) });
+      const text = String(error.message).split("\n")[0];
+      return finish("error", { error: text }).catch(() => { throw new ZabavaError(`${text}${log.length ? ` Ответы до ошибки: ${log.join(", ")}.` : ""}`); });
     }
+  }
+
+  /** Нажать «Next section» и дождаться, пока сайт запишет раздел: до ответа сервера следующий раздел начинать нельзя. */
+  async #saveSection(button) {
+    const saved = this.#page.waitForResponse((response) => isCheckForm(response.request()), { timeout: 8000 }).catch(() => null);
+    await this.#click(button);
+    this.#unsaved = true;
+    await saved;
+    await this.#page.waitForTimeout(800);
+  }
+
+  /** Сверка со страницей: сколько разделов кабинет показывает пройденными и сколько из них есть в черновике. */
+  async #checkSaved() {
+    if (!this.#unsaved) return {};
+    const shown = Number((await this.state()).progress?.match(/(\d+) of \d+ sections/)?.[1] ?? 0);
+    let passed, problem;
+    for (const end = Date.now() + this.saveTimeout; ;) {
+      try {
+        const manual = summarizeManualTest((await this.client.get(`testing/games/${this.#game.id}`)).draft_version);
+        passed = manual.status === "other_build" ? "0/8 (сохранён тест другой сборки)" : manual.passed;
+        problem = undefined;
+        if (parseInt(passed) >= shown) { this.#unsaved = false; return { saved: passed }; }
+      } catch (error) { problem = String(error.message).split("\n")[0]; }
+      if (Date.now() >= end) break;
+      await this.#page.waitForTimeout(1000);
+    }
+    return { not_saved: problem ? `Не удалось сверить сохранение: ${problem}` : `Страница показывает ${shown} из 8, а в черновике ${passed}. Недостающие разделы придётся пройти снова.` };
   }
 
   async #waitFor(check, timeout = 20_000) {
@@ -709,6 +938,8 @@ export class ManualTest {
     // После перезагрузки игра первые секунды не слушает нажатия
     if (!["muted", "paused", "paused_audio"].includes(id)) await this.#waitFor((m) => m.fps >= 20 && !m.still, 15_000);
     let extra = {};
+    // Последний кадр и докачка могут прийти позже нажатия паузы: одной пары снимков мало
+    if (id === "paused") return this.#waitFor((m) => judge(id, m).answer, 8000);
     if (/_portrait$/.test(id) && !this.#run.portrait) { this.#run.portrait = true; await shot("портрет"); if (plan.portrait) { await this.play(plan.portrait); await shot("портрет: после действий"); } }
     else if (/_landscape$/.test(id) && !this.#run.landscape) { this.#run.landscape = true; await shot("альбом: сразу после поворота"); if (plan.landscape) { await this.play(plan.landscape); await shot("альбом: после действий"); } }
     else if (id === "renders_after_zero_viewport") {
@@ -738,22 +969,30 @@ export class ManualTest {
     } else if (/^(exit_button|buttons_work)$/.test(id) && !this.#run.ui) { this.#run.ui = true; await shot("меню"); if (plan.ui) await this.play(plan.ui); }
     else if (/^phone_/.test(id)) return this.#run.phone ?? { phone_test: "не проводилась" };
     if (id === "paused_audio") extra.before = this.#run.before;
-    return { ...await this.#measure(), ...extra };
+    return { ...await this.#measure(), ...([...this.#alerts.values()].some(({ kind }) => kind === "error") && { runtime_errors: true }), ...extra };
   }
 
   async #click(button) {
     const target = this.#page.locator(`${PANEL} button:visible:enabled`).filter({ hasText: new RegExp(`^\\s*${button.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i") });
-    if (!await target.count()) throw new ZabavaError(`Нет кнопки «${button}». Доступны: ${(await this.state()).buttons.join(", ") || "нет"}.`);
-    await target.first().click({ timeout: 10_000 });
+    const gone = async () => Object.assign(new ZabavaError(`Нет кнопки «${button}». Доступны: ${(await this.state()).buttons.join(", ") || "нет"}.`), { [GONE]: true });
+    if (!await target.count()) throw await gone();
+    await target.first().click({ timeout: 5000 }).catch(async (error) => { throw await target.count() ? error : await gone(); });
   }
 
-  async answer({ button, evidence, device, wait_ms = 1500, quiet = false }) {
+  /** id — на какой вопрос дан ответ: если кабинет уже показывает другой, кнопка не нажимается. */
+  async answer({ button, evidence, device, wait_ms = 1500, quiet = false, id }) {
     const page = this.#require();
     const before = await this.state();
+    if (id && questionId(before.current_step) !== id) throw Object.assign(new ZabavaError("Вопрос сменился до ответа."), { [GONE]: true });
     checkAnswer({ button, evidence, device }, /(Section|Раздел) 8 /.test(before.progress ?? "") ? "Mobile" : "");
-    await this.#click(button);
+    if (SAVES.test(button.trim())) await this.#saveSection(button.trim());
+    else await this.#click(button);
     if (evidence) {
-      this.#answers.push({ at: new Date().toISOString(), section: before.progress, step: before.current_step, button, evidence, ...(device && { device }) });
+      const entry = { at: new Date().toISOString(), section: before.progress, step: before.current_step, button, evidence, ...(device && { device }) };
+      // Кабинет не принял нажатие и вопрос задан ещё раз: в отчёте остаётся один ответ
+      const last = this.#answers.length > this.#answeredBefore ? this.#answers.at(-1) : null;
+      if (last && last.step === entry.step && last.section === entry.section) this.#answers.pop();
+      this.#answers.push(entry);
       this.#saveReport();
     }
     await page.waitForTimeout(wait_ms);
