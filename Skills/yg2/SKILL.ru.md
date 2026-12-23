@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity-игры через PluginYourGames 2 (YG2) и платформы студии (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - создание проекта, порт на площадку, сборка из CLI, требования площадок. Карта: где лежит какая информация.
-version: 2026-12-19 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, YouTubePlayables 1.9.6, Playgama 1.016, Jest 1.0.1)
+version: 2026-12-23 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, YouTubePlayables 1.9.6, Playgama 1.016, Jest 1.0.1; MCP: Zabava 1.5.0, GameDistribution 2.0.0)
 ---
 
 # YG2: карта знаний
@@ -73,6 +73,19 @@ version: 2026-12-19 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, Y
 | Подпись Android | - | `42cab690937c8118b6a3f616e3b9bcea` (до первого билда) | - |
 SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17.gitbook.io/primesdk); Playgama Bridge https://wiki.playgama.com/playgama/bridge-sdk/setup.md.
 
+### 4a. MCP кабинетов (агент сам заполняет черновик на площадке)
+Исходники и установка: `MCP/` в репозитории Plugins (`MCP/README.md`); одна команда `node <Plugins>\MCP\install.mjs <Имя>`, затем новая сессия. Перед первым использованием прочитай README самого MCP.
+| MCP | Кабинет | Делает | Никогда не делает | README |
+|---|---|---|---|---|
+| Zabava (инструменты `mcp__zabava__*`) | https://developers.zabava.games - Zabava, издатель YouTube Playables; прежнее и до сих пор встречающееся название: MCplay | читает черновик со всем, что осталось до отправки (`get_draft`: `missing`, состояние ручного теста, замечания модерации); загружает zip сборки (сначала проверяет его на диске) и обложки; заполняет «Детали» и «Возрастной рейтинг»; запускает «Проверку»; проходит «Ручной тест», раздел Mobile - на настоящем телефоне через adb; `zabava_selfcheck`, если кабинет изменился | отправку на модерацию, публикацию | `MCP/Zabava/README.md` |
+| GameDistribution (инструменты `mcp__gamedistribution__*`) | https://developer.gamedistribution.com | читает карточку с `missing`; заполняет тексты, жанры, теги, языки; загружает обложки (JPEG) и zip сборки (сначала проверяет `index.html`, пути и Game ID) | запрос активации, удаление, отметку «SDK проверен» | `MCP/GameDistribution/README.md` |
+- Через эти MCP идут не все игры: на YouTube Playables и GameDistribution студия выходит через разных издателей, а иногда публикует сама. Спроси пользователя, через кого выходит игра; MCP используй, только если игра идёт через этот кабинет.
+- Пользователь входит сам в открывшемся окне браузера; пароль и код не спрашивай и не вводи.
+- MCP ничего не пишет в репозиторий игры (он может уйти на проверку издателю): Zabava хранит сценарии теста в `MCP/Zabava/scenarios`, отчёты и журнал - в `~/.zabava-mcp` (50 МБ на игру, первыми удаляются самые старые файлы), GameDistribution хранит токен и кэш в `~/.gamedistribution-mcp`.
+- Те же черновики правят другие люди: сначала прочитай черновик и заполняй только пустое (Zabava `update_details` с `only_empty`, GameDistribution `gd_update_game` с `dry_run`).
+- Новая сборка сбрасывает проверки: Zabava - «Проверку» и «Ручной тест»; GameDistribution - проверку SDK и Rewarded в предпросмотре кабинета.
+- Версии и правки MCP: Notion «Контроль версий -> MCP».
+
 ## 5. Жёсткие правила (нарушение = отказ модерации или поломка)
 - Одна площадка (группа) = своя git-ветка; не смешивать сборки (ключи Xiaomi не отправлять на Poki/GamePix, AAB Google Play - не в RuStore).
 - Interstitial только в логических паузах; `By timer` / `TimerBeforeAds*` выкл. на вебе (Prime §4, Yandex §3).
@@ -123,5 +136,5 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 3. Требование площадки -> её официальная страница (раздел 4), затем наша страница.
 
 ## 8. Обновление этого skill
-Обновлять при любом из событий: новая версия YG2, платформы или модуля (ServerInfoPlatforms.json); новая площадка; изменились требования площадки; новая/перенесённая страница Notion; правка из «Правки платформ» меняет правило из раздела 5.
+Обновлять при любом из событий: новая версия YG2, платформы или модуля (ServerInfoPlatforms.json); новая площадка; новый или обновлённый MCP студии (раздел 4a); изменились требования площадки; новая/перенесённая страница Notion; правка из «Правки платформ» меняет правило из раздела 5.
 Порядок: поправить строку таблицы/правило -> обновить `version` в шапке -> синхронизировать английскую версию в Notion (Инструкции -> «YG2 Skill (EN)») и `SKILL.md` в репозитории Plugins. Ссылки - только на документацию, не на игровые проекты.

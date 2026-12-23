@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity games via PluginYourGames 2 (YG2) and the studio platforms (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - new project, porting to a store/site, CLI builds, store requirements. A map of where each piece of information lives.
-version: 2026-12-19 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, YouTubePlayables 1.9.6, Playgama 1.016, Jest 1.0.1)
+version: 2026-12-23 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, YouTubePlayables 1.9.6, Playgama 1.016, Jest 1.0.1; MCP: Zabava 1.5.0, GameDistribution 2.0.0)
 ---
 
 # YG2: knowledge map
@@ -73,6 +73,19 @@ Sources and packages: https://github.com/DevordStudio/Plugins (`Assets/PluginYou
 | Android signing | - | `42cab690937c8118b6a3f616e3b9bcea` (before the first build) | - |
 SDKs: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (docs https://romanlee17.gitbook.io/primesdk); Playgama Bridge https://wiki.playgama.com/playgama/bridge-sdk/setup.md.
 
+### 4a. Cabinet MCPs (the agent fills a site's draft itself)
+Sources and install: `MCP/` in the Plugins repo (`MCP/README.md`); one command `node <Plugins>\MCP\install.mjs <Name>`, then a new session. Read the MCP's own README before the first use.
+| MCP | Cabinet | Does | Never does | README |
+|---|---|---|---|---|
+| Zabava (tools `mcp__zabava__*`) | https://developers.zabava.games - Zabava, a YouTube Playables publisher; former and still used name: MCplay | reads a draft with everything left before submission (`get_draft`: `missing`, manual test state, moderation remarks); uploads the build zip (checked on disk first) and covers; fills Details and Age rating; runs Verification; passes the Manual test, the Mobile section on a real phone over adb; `zabava_selfcheck` when the cabinet changed | submit for moderation, publish | `MCP/Zabava/README.md` |
+| GameDistribution (tools `mcp__gamedistribution__*`) | https://developer.gamedistribution.com | reads the card with `missing`; fills texts, genres, tags, languages; uploads covers (JPEG) and the build zip (checks `index.html`, paths and the Game ID first) | activation request, deletion, the "SDK verified" mark | `MCP/GameDistribution/README.md` |
+- Not every game goes through these MCPs: the studio publishes on YouTube Playables and GameDistribution through different publishers and sometimes by itself. Ask the user who publishes this game; use an MCP only when the game goes through that cabinet.
+- The user signs in himself in the opened browser window; never ask for or type a password or a code.
+- An MCP writes nothing into the game repository (it may be sent to a publisher for review): Zabava keeps test scenarios in `MCP/Zabava/scenarios` and reports and logs in `~/.zabava-mcp` (50 MB per game, oldest files removed first), GameDistribution keeps its token and cache in `~/.gamedistribution-mcp`.
+- Other people edit the same drafts: read the draft first and fill only what is empty (Zabava `update_details` with `only_empty`, GameDistribution `gd_update_game` with `dry_run`).
+- A new build resets the checks: Zabava - Verification and the Manual test; GameDistribution - the SDK and Rewarded check in the cabinet preview.
+- Versions and fixes of the MCPs: Notion «Контроль версий -> MCP».
+
 ## 5. Hard rules (breaking one = rejection or a broken build)
 - One site (group) = its own git branch; never mix builds (no Xiaomi keys on Poki/GamePix, no Google Play AAB on RuStore).
 - Interstitial only at logical pauses; `By timer` / `TimerBeforeAds*` off on web (Prime §4, Yandex §3).
@@ -123,5 +136,5 @@ In an open editor the same commands: `unity command --project-path <p> script ev
 3. Site requirement -> its official page (section 4), then the studio page.
 
 ## 8. Keeping this skill current
-Update on any of: a new YG2, platform or module version (ServerInfoPlatforms.json); a new site; changed site requirements; a new or moved Notion page; a fix in «Правки платформ» that changes a rule in section 5.
+Update on any of: a new YG2, platform or module version (ServerInfoPlatforms.json); a new site; a new or updated studio MCP (section 4a); changed site requirements; a new or moved Notion page; a fix in «Правки платформ» that changes a rule in section 5.
 Steps: fix the table row/rule -> bump `version` in the header -> sync the Russian copy (`SKILL.ru.md`) and this file in the Plugins repo (`Skills/yg2/`) and the Notion page «YG2 Skill (EN)». Link only to documentation, never to game projects.
