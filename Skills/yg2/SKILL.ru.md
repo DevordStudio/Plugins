@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity-игры через PluginYourGames 2 (YG2) и платформы студии (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - создание проекта, порт на площадку, сборка из CLI, требования площадок. Карта: где лежит какая информация.
-version: 2026-12-23 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, YouTubePlayables 1.9.6, Playgama 1.016, Jest 1.0.1; MCP: Zabava 1.5.0, GameDistribution 2.0.0)
+version: 2026-12-24 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.29, Prime 1.7.7, YouTubePlayables 1.9.9, Playgama 1.016, Jest 1.0.1; MCP: Zabava 1.6.0, GameDistribution 2.0.0)
 ---
 
 # YG2: карта знаний
@@ -84,6 +84,7 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 - MCP ничего не пишет в репозиторий игры (он может уйти на проверку издателю): Zabava хранит сценарии теста в `MCP/Zabava/scenarios` (локально, в git не входят), отчёты и журнал - в `~/.zabava-mcp` (50 МБ на игру, первыми удаляются самые старые файлы), GameDistribution хранит токен и кэш в `~/.gamedistribution-mcp`.
 - Те же черновики правят другие люди: сначала прочитай черновик и заполняй только пустое (Zabava `update_details` с `only_empty`, GameDistribution `gd_update_game` с `dry_run`).
 - Zabava меняет только черновики в статусах `pending` / `revision`. `build_updated` = правки по замечаниям внесены и игра снова отправлена на проверку; чтобы править такой черновик (или черновик в `review`), пользователь сначала отзывает игру с модерации в кабинете.
+- «Ручной тест» Zabava: раздел попадает в черновик только после «Next section» (`manual_test_run` нажимает сам); `not_saved` в ответе = раздел не записан, сверь с `manual_test` в `get_draft` (`brief: true` - коротко).
 - Новая сборка сбрасывает проверки: Zabava - «Проверку» и «Ручной тест»; GameDistribution - проверку SDK и Rewarded в предпросмотре кабинета.
 - Версии и правки MCP: Notion «Контроль версий -> MCP».
 

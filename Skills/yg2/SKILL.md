@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity games via PluginYourGames 2 (YG2) and the studio platforms (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - new project, porting to a store/site, CLI builds, store requirements. A map of where each piece of information lives.
-version: 2026-12-23 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.28, Prime 1.7.7, YouTubePlayables 1.9.6, Playgama 1.016, Jest 1.0.1; MCP: Zabava 1.5.0, GameDistribution 2.0.0)
+version: 2026-12-24 (YG2 2.009 - 2.01, Installer 1.018, AAA 1.29, Prime 1.7.7, YouTubePlayables 1.9.9, Playgama 1.016, Jest 1.0.1; MCP: Zabava 1.6.0, GameDistribution 2.0.0)
 ---
 
 # YG2: knowledge map
@@ -84,6 +84,7 @@ Sources and install: `MCP/` in the Plugins repo (`MCP/README.md`); one command `
 - An MCP writes nothing into the game repository (it may be sent to a publisher for review): Zabava keeps test scenarios in `MCP/Zabava/scenarios` (local, git-ignored) and reports and logs in `~/.zabava-mcp` (50 MB per game, oldest files removed first), GameDistribution keeps its token and cache in `~/.gamedistribution-mcp`.
 - Other people edit the same drafts: read the draft first and fill only what is empty (Zabava `update_details` with `only_empty`, GameDistribution `gd_update_game` with `dry_run`).
 - Zabava changes only drafts in `pending` / `revision`. `build_updated` = the remarks were fixed and the game was sent for review again; to edit such a draft (or one in `review`) the user first withdraws it from moderation in the cabinet.
+- Zabava Manual test: a section reaches the draft only after "Next section" (`manual_test_run` presses it itself); `not_saved` in a reply = the section was not recorded, compare with `manual_test` in `get_draft` (`brief: true` for a short reply).
 - A new build resets the checks: Zabava - Verification and the Manual test; GameDistribution - the SDK and Rewarded check in the cabinet preview.
 - Versions and fixes of the MCPs: Notion «Контроль версий -> MCP».
 
