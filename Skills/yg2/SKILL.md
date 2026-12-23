@@ -81,8 +81,9 @@ Sources and install: `MCP/` in the Plugins repo (`MCP/README.md`); one command `
 | GameDistribution (tools `mcp__gamedistribution__*`) | https://developer.gamedistribution.com | reads the card with `missing`; fills texts, genres, tags, languages; uploads covers (JPEG) and the build zip (checks `index.html`, paths and the Game ID first) | activation request, deletion, the "SDK verified" mark | `MCP/GameDistribution/README.md` |
 - Not every game goes through these MCPs: the studio publishes on YouTube Playables and GameDistribution through different publishers and sometimes by itself. Ask the user who publishes this game; use an MCP only when the game goes through that cabinet.
 - The user signs in himself in the opened browser window; never ask for or type a password or a code.
-- An MCP writes nothing into the game repository (it may be sent to a publisher for review): Zabava keeps test scenarios in `MCP/Zabava/scenarios` and reports and logs in `~/.zabava-mcp` (50 MB per game, oldest files removed first), GameDistribution keeps its token and cache in `~/.gamedistribution-mcp`.
+- An MCP writes nothing into the game repository (it may be sent to a publisher for review): Zabava keeps test scenarios in `MCP/Zabava/scenarios` (local, git-ignored) and reports and logs in `~/.zabava-mcp` (50 MB per game, oldest files removed first), GameDistribution keeps its token and cache in `~/.gamedistribution-mcp`.
 - Other people edit the same drafts: read the draft first and fill only what is empty (Zabava `update_details` with `only_empty`, GameDistribution `gd_update_game` with `dry_run`).
+- Zabava changes only drafts in `pending` / `revision`. `build_updated` = the remarks were fixed and the game was sent for review again; to edit such a draft (or one in `review`) the user first withdraws it from moderation in the cabinet.
 - A new build resets the checks: Zabava - Verification and the Manual test; GameDistribution - the SDK and Rewarded check in the cabinet preview.
 - Versions and fixes of the MCPs: Notion «Контроль версий -> MCP».
 

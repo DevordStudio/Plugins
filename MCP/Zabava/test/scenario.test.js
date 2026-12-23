@@ -1,16 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkScenario, loadScenario, saveScenario } from "../src/scenario.js";
 import { autoAnswer, brief, expandAnswers } from "../src/manual-test.js";
 
-test("все сценарии в папке правильные", () => {
-  for (const file of readdirSync(new URL("../scenarios", import.meta.url))) assert.ok(loadScenario("", file.replace(".json", "")).plan, file);
-  assert.equal(loadScenario("Steal ASMR").name, "steal-asmr");
-  assert.equal(loadScenario("Нет такой игры").name, null);
-  assert.throws(() => loadScenario("", "нет"), /Нет сценария/);
+test("сценарии: локальные файлы правильные, игра без сценария проходит с пустым планом", () => {
+  // Папка scenarios в .gitignore: на свежем клоне её нет, проверяются только сценарии этого компьютера
+  const local = new URL("../scenarios", import.meta.url);
+  for (const file of existsSync(local) ? readdirSync(local) : []) assert.ok(loadScenario("", file.replace(".json", "")).plan, file);
+  const empty = join(mkdtempSync(join(tmpdir(), "zabava-")), "нет-папки");
+  assert.deepEqual(loadScenario("Нет такой игры", undefined, empty), { name: null, plan: {} });
+  assert.throws(() => loadScenario("", "нет", empty), /Нет сценария «нет». Есть: ничего/);
 });
 
 test("сценарий: пиксели, опечатки и ответы, зависящие от сборки, не проходят", () => {

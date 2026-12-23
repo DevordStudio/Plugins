@@ -30,7 +30,7 @@ const server = new McpServer({ name: "zabava", version: VERSION }, {
     "«Ручной тест»: manual_test_open → manual_test_run, пока не finished → manual_test_close. Пошагово (look, play, answer) — только когда run остановился на необычном.",
     "Телефон: если manual_test_open вернул phone.ready = false, сразу напомни пользователю подключить и разблокировать его, но продолжай тест. При needs_phone: если нужны правки и новая сборка, вызови phone_wait на 5 минут и, не дождавшись, начинай правки; если остался только телефон, спроси пользователя: подключить телефон или он сам проверил игру на телефоне. Во втором случае в device укажи, что проверял пользователь. Без проверки на телефоне раздел Mobile не отмечай.",
     "Отвечай только то, что сам увидел или измерил. Если игра не прошла проверку, отвечай честно «No» и сообщи пользователю. Раздел Mobile — только на настоящем телефоне.",
-    "Сценарии игр, отчёты тестов и журнал лежат в папке MCP и в ~/.zabava-mcp. В репозиторий игры ничего из этого не пиши и не копируй: он может уйти на проверку издателю.",
+    "Сценарии игр (папка scenarios этого MCP, в git не входит), отчёты тестов и журнал (~/.zabava-mcp) лежат вне проектов игр. В репозиторий игры ничего из этого не пиши и не копируй: он может уйти на проверку издателю.",
     "Инструмент ведёт себя странно или не узнаёт страницу — вызови zabava_selfcheck: кабинет мог измениться.",
     "Отправки на модерацию и публикации здесь нет: их делает пользователь в кабинете.",
   ].join("\n"),
@@ -64,12 +64,17 @@ async function loadGame(ref) {
   return client.get(`${GAMES}/${id}`);
 }
 
+const STATUS_HINTS = {
+  build_updated: " Это значит: правки по замечаниям внесены и игра снова отправлена на проверку. Чтобы менять черновик, пользователь должен отозвать её с модерации в кабинете.",
+  review: " Игра на модерации: чтобы менять черновик, пользователь должен отозвать её в кабинете.",
+};
+
 /** Черновик, который ещё можно менять: отправленную на проверку версию сервер не трогает. */
 async function loadEditable(ref) {
   const item = await loadGame(ref);
   if (!item.draft_version) throw new Error(`У игры «${item.title}» нет черновика.`);
   if (!["pending", "revision"].includes(item.draft_version.status))
-    throw new Error(`Игра «${item.title}» в статусе ${item.draft_version.status}: через MCP меняются только черновики.`);
+    throw new Error(`Игра «${item.title}» в статусе ${item.draft_version.status}: через MCP меняются только черновики.${STATUS_HINTS[item.draft_version.status] ?? ""}`);
   return item;
 }
 
@@ -290,7 +295,7 @@ tool("manual_test_open", "Открыть «Ручной тест»", "Откры
   return manualTest.open(item, { restart: args.restart, scenario: loadScenario(item.title, args.scenario) });
 });
 
-tool("manual_test_save_scenario", "Сохранить сценарий", "Записывает сценарий игры в папку scenarios этого MCP (репозиторий студии): действия, подобранные в plan у manual_test_run, плюс переданные здесь. Следующий тест этой игры возьмёт его сам. В проект игры сценарий не кладут.", {
+tool("manual_test_save_scenario", "Сохранить сценарий", "Записывает сценарий игры в папку scenarios этого MCP (локальная, в git не входит): действия, подобранные в plan у manual_test_run, плюс переданные здесь. Следующий тест этой игры возьмёт его сам. В проект игры сценарий не кладут.", {
   game: game.optional().describe("По умолчанию — игра открытого теста"),
   plan: z.record(z.string(), z.unknown()).optional().describe("Разделы, которые добавить или заменить"),
   name: z.string().optional().describe("Имя файла, если оно не должно совпадать с названием игры"),
@@ -301,7 +306,7 @@ tool("manual_test_save_scenario", "Сохранить сценарий", "Зап
   if (manualTest.game?.title === title) base = manualTest.plan;
   else try { base = loadScenario(title, args.name).plan; } catch { /* сценария ещё нет */ }
   const saved = saveScenario(title, { ...base, ...checkScenario(args.plan ?? {}) }, args.name);
-  return { ...saved, hint: "Файл лежит в репозитории Plugins: закоммить его там, в репозиторий игры не копируй." };
+  return { ...saved, hint: "Файл локальный: в git не входит. В репозиторий игры его не копируй." };
 });
 
 const DRAFT_KEYS = ["id", "status", "status_state", "lock_version", "version", "details", "archive", "age_rating", "latest_validation_run", "manual_test_checklist"];

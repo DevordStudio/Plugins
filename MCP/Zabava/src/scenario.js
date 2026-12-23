@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { z } from "zod";
 
-// Сценарии лежат в репозитории студии рядом с MCP, а не в проектах игр: репозиторий игры может уйти на проверку издателю
+// Сценарии лежат рядом с MCP (папка в .gitignore), а не в проектах игр: репозиторий игры может уйти на проверку издателю
 export const FOLDER = process.env.ZABAVA_SCENARIOS || fileURLToPath(new URL("../scenarios", import.meta.url));
 const share = z.number().min(0).max(1);
 const point = z.tuple([share, share]);
