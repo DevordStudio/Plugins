@@ -341,6 +341,8 @@ function Get-UpdatePlan([string]$path, [string]$name) {
         foreach ($f in Get-ChildItem -LiteralPath (Join-Path $path $folder) -Recurse -File) {
             if ($f.Extension -eq ".meta") { continue }
             $asset = $f.FullName.Substring($path.Length + 1).Replace('\', '/')
+            # Service folders of tools (.omc, .git...): Unity ignores them, they are not part of the package
+            if ($asset.Substring($folder.Length) -match '/\.[^/]+/') { continue }
             $oldItem = $null; if ($old) { $oldItem = $old.items[$asset] }
             # Edited in the project: differs from the package of the installed version
             if ($oldItem -and (Test-Path -LiteralPath $oldItem.asset) -and (Get-ContentKey $f.FullName) -ne (Get-ContentKey $oldItem.asset)) {

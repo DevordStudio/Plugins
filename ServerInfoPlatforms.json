@@ -17,7 +17,7 @@
         {
             "name": "Playgama",
             "type": "platform",
-            "version": "1.016",
+            "version": "1.017",
             "minCore": "2.005",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Platforms/Playgama/PlaygamaPlatformForYG2.unitypackage?download",
             "doc": "",
@@ -27,7 +27,7 @@
         {
             "name": "Prime",
             "type": "platform",
-            "version": "1.7.7",
+            "version": "1.7.8",
             "minCore": "2.009",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Platforms/Prime/PrimePlatformForYG2.unitypackage?download",
             "doc": "",
@@ -49,7 +49,7 @@
             "name": "YouTubePlayables",
             "displayName": "YouTube Playables (Ytgames)",
             "type": "platform",
-            "version": "1.9.9",
+            "version": "1.9.10",
             "minCore": "2.005",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Platforms/Ytgames/YtgamesPlatformForYG2.unitypackage?download",
             "doc": "",
@@ -59,7 +59,7 @@
         {
             "name": "Installer",
             "type": "module",
-            "version": "1.018",
+            "version": "1.019",
             "download": "https://github.com/DevordStudio/Plugins/raw/refs/heads/main/Modules/InstallerYG2.unitypackage?download",
             "doc": "",
             "docNotion": "https://www.notion.so/438ab690937c819ca610fdb7d2a34ada",
