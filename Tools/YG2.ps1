@@ -264,9 +264,12 @@ function Expand-UnityPackage([string]$file) {
     return [pscustomobject]@{ dir = $dir; items = $items }
 }
 
-# git autocrlf changes line ends in projects - text files are compared without them
+# git autocrlf changes line ends in projects, editors add or drop the BOM - text files are compared without them
 function Get-ContentKey([string]$file) {
     $bytes = [IO.File]::ReadAllBytes($file)
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+        $bytes = [Text.Encoding]::GetEncoding(28591).GetBytes([Text.Encoding]::GetEncoding(28591).GetString($bytes, 3, $bytes.Length - 3))
+    }
     if ([Array]::IndexOf($bytes, [byte]0) -lt 0) {
         $bytes = [Text.Encoding]::GetEncoding(28591).GetBytes([Text.Encoding]::GetEncoding(28591).GetString($bytes).Replace("`r`n", "`n"))
     }
@@ -283,16 +286,22 @@ function Get-OldPackage([string]$name, [string]$relative, [string]$version) {
         try { $entry = ($text.TrimStart([char]0xFEFF) | ConvertFrom-Json).packages | Where-Object { $_.name -eq $name } | Select-Object -First 1 } catch { continue }
         if (-not $entry -or (Get-CleanVersion $entry.version) -ne $version) { if ($seen) { break }; continue }
         $seen = $true
-        $file = Join-Path $tempRoot "old_${name}_$version.unitypackage"
+        # Own file for every run: two updates at once broke each other here and lost sight of the project edits
+        $file = Join-Path $tempRoot "old_${name}_${version}_$PID.unitypackage"
         cmd /c "git -C `"$repo`" show ${commit}:$relative > `"$file`" 2>nul"
         if ($LASTEXITCODE -ne 0 -or (Get-Item $file).Length -lt 1000) { return $null }
         $package = Expand-UnityPackage $file
+        Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
         $versionItem = $package.items.Values | Where-Object { $_.path -match '^Assets/PluginYourGames/(Platforms|Modules|Tools)/[^/]+/Version\.txt$' } | Select-Object -First 1
         if ($versionItem -and (Read-Version $versionItem.asset) -eq $version) { return $package }
         Remove-Item -LiteralPath $package.dir -Recurse -Force
     }
     return $null
 }
+
+# Files the platform fills in the project itself. An edited one stays: the platform adds the missing entries before a build
+# (AAA_BuildValidator.CheckVulkanDenyList), so the project keeps its own rules and gets the new ones
+$selfUpdated = @("Assets/PluginYourGames/Platforms/AdjustAndApplovin/SDK/AAA_VulkanDeviceFilter.asset")
 
 function Get-UpdatePlan([string]$path, [string]$name) {
     $studio = Get-StudioManifest | Where-Object { $_.name -eq $name } | Select-Object -First 1
@@ -330,7 +339,7 @@ function Get-UpdatePlan([string]$path, [string]$name) {
     $old = $null
     if ($relative -and $installed) { $old = Get-OldPackage $name $relative $installed }
 
-    $added = @(); $changed = @(); $removed = @(); $kept = @(); $local = @()
+    $added = @(); $changed = @(); $removed = @(); $kept = @(); $local = @(); $original = @()
     foreach ($item in $package.items.Values) {
         if (-not (Test-Path -LiteralPath $item.asset)) { continue }
         $target = Join-Path $path $item.path
@@ -339,13 +348,23 @@ function Get-UpdatePlan([string]$path, [string]$name) {
     }
     if (Test-Path (Join-Path $path $folder)) {
         foreach ($f in Get-ChildItem -LiteralPath (Join-Path $path $folder) -Recurse -File) {
-            if ($f.Extension -eq ".meta") { continue }
             $asset = $f.FullName.Substring($path.Length + 1).Replace('\', '/')
+            if ($f.Extension -eq ".meta") {
+                $meta = $null; if ($old) { $meta = $old.items[$asset.Substring(0, $asset.Length - 5)] }
+                if ($meta -and (Test-Path -LiteralPath $meta.meta) -and (Get-ContentKey $f.FullName) -eq (Get-ContentKey $meta.meta)) { $original += $asset }
+                continue
+            }
             # Service folders of tools (.omc, .git...): Unity ignores them, they are not part of the package
             if ($asset.Substring($folder.Length) -match '/\.[^/]+/') { continue }
             $oldItem = $null; if ($old) { $oldItem = $old.items[$asset] }
             # Edited in the project: differs from the package of the installed version
-            if ($oldItem -and (Test-Path -LiteralPath $oldItem.asset) -and (Get-ContentKey $f.FullName) -ne (Get-ContentKey $oldItem.asset)) {
+            $inOld = $oldItem -and (Test-Path -LiteralPath $oldItem.asset)
+            if ($inOld -and (Get-ContentKey $f.FullName) -eq (Get-ContentKey $oldItem.asset)) { $original += $asset }
+            elseif ($inOld) {
+                if ($selfUpdated -contains $asset -and $package.items[$asset]) {
+                    $changed = @($changed | Where-Object { $_ -ne $asset }); $kept += $asset
+                    continue
+                }
                 if (-not $package.items[$asset] -or $changed -contains $asset) { $local += $asset }
             }
             if ($package.items[$asset]) { continue }
@@ -354,7 +373,8 @@ function Get-UpdatePlan([string]$path, [string]$name) {
     }
     if ($old) { Remove-Item -LiteralPath $old.dir -Recurse -Force }
 
-    $uncommitted = @(Invoke-Git $path @("status", "--porcelain", "--", $folder) | Where-Object { $_ })
+    # The update does not touch the kept files, and a file equal to the installed package has nothing to lose
+    $uncommitted = @(Invoke-Git $path @("status", "--porcelain", "--untracked-files=all", "--", $folder) | Where-Object { $_ -and ($kept + $original) -notcontains $_.Substring(3).Trim('"') })
     if ($core) { $uncommitted = @($uncommitted | Where-Object { $_ -notmatch 'PluginYourGames/(Platforms|Modules|Resources)/' }) }
     return [pscustomobject][ordered]@{
         name = $name; from = $installed; to = $packaged; folder = $folder
@@ -652,8 +672,13 @@ function Invoke-InOpenEditor([string]$path, [object[]]$commands) {
         # A file instead of an argument: Windows PowerShell loses quotes in native arguments
         $file = Join-Path $tempRoot ("eval_" + [Guid]::NewGuid().ToString("N") + ".cs")
         [IO.File]::WriteAllText($file, $code, $utf8)
-        $old = $ErrorActionPreference; $ErrorActionPreference = "SilentlyContinue"
-        $out = (& unity command --project-path $path --json --no-banner --non-interactive script eval --file $file 2>&1 | Out-String)
+        # Continue, not SilentlyContinue: Windows PowerShell would drop the text of the CLI errors
+        $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+        # com.unity.pipeline 1.x: script eval --file; 0.x: script eval_file --file. A rejected call has not run anything
+        foreach ($eval in "eval", "eval_file") {
+            $out = (& unity command --project-path $path --json --no-banner --non-interactive script $eval --file $file 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            if ($out -notmatch 'INVALID_COMMAND_ARGS|COMMAND_NOT_FOUND|No command named') { break }
+        }
         $ErrorActionPreference = $old
         Remove-Item $file -ErrorAction SilentlyContinue
         $found = [regex]::Match($out, '"(eyJ|ewo|ewog)[A-Za-z0-9+/=]{20,}"')
