@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity games via PluginYourGames 2 (YG2) and the studio platforms (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - new project, porting to a store/site, CLI builds, store requirements. A map of where each piece of information lives.
-version: 2026-12-27 (YG2 2.009 - 2.01, Installer 1.019, AAA 1.29, Prime 1.7.9, YouTubePlayables 1.9.11, Playgama 1.017, Jest 1.0.1; MCP: Zabava 1.6.0, GameDistribution 2.0.0)
+version: 2027-01-02 (YG2 2.009 - 2.01, Installer 1.020, AAA 1.30, Prime 1.7.9, YouTubePlayables 1.9.11, Playgama 1.018, Jest 1.0.1; MCP: Zabava 1.6.0, GameDistribution 2.0.0)
 ---
 
 # YG2: knowledge map
@@ -120,6 +120,7 @@ Sources and install: `MCP/` in the Plugins repo (`MCP/README.md`); one command `
 Fresh clone to build: `install` -> Prime: `run "platform sites Xiaomi" "platform setup" "check"` -> `build`. Answers never need parsing of the Unity log: `ok`, `error`, `logErrors`, `log`.
 
 In an open editor the same commands: `unity command --project-path <p> script eval --code 'return YG.Insides.YG2CliYG.Run("status");'`.
+Do not start builds there with `EditorApplication.delayCall`: an unfocused Unity never runs it. AAA store build: `platform storebuild <google|rustore> [aab|apk]` (AAA 1.30+), result in `Builds/<store>/build_result.txt`.
 - Many projects: `Tools/YG2Build.ps1 -Projects <path>[,<path>] -Targets "Prime:Xiaomi,GameDistribution" -OutRoot <dir>` (Notion `438ab690937c819ca610fdb7d2a34ada` §2).
 - One build: `Unity -batchmode -quit -projectPath <p> -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine -ygPlatform <P> -ygSites <S> -ygOut <dir>`; exit code 2 = platform/defines changed, run again; 4 = SDK packages are missing, `YG2.ps1 install` (YG2.ps1 and YG2Build.ps1 handle both themselves; same page §3). Result: `Logs/YG2Build.json`.
 - The project must be closed in the editor; Unity version from `ProjectSettings/ProjectVersion.txt`; one build at a time.

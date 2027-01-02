@@ -1,7 +1,7 @@
 ---
 name: yg2
 description: Unity-игры через PluginYourGames 2 (YG2) и платформы студии (AdjustAndApplovin, Prime, YouTubePlayables, Playgama, Jest) - создание проекта, порт на площадку, сборка из CLI, требования площадок. Карта: где лежит какая информация.
-version: 2026-12-27 (YG2 2.009 - 2.01, Installer 1.019, AAA 1.29, Prime 1.7.9, YouTubePlayables 1.9.11, Playgama 1.017, Jest 1.0.1; MCP: Zabava 1.6.0, GameDistribution 2.0.0)
+version: 2027-01-02 (YG2 2.009 - 2.01, Installer 1.020, AAA 1.30, Prime 1.7.9, YouTubePlayables 1.9.11, Playgama 1.018, Jest 1.0.1; MCP: Zabava 1.6.0, GameDistribution 2.0.0)
 ---
 
 # YG2: карта знаний
@@ -120,6 +120,7 @@ SDK: PrimeSDK https://github.com/Prime-SDK/PrimeSDK (доки https://romanlee17
 От свежего клона до билда: `install` -> Prime: `run "platform sites Xiaomi" "platform setup" "check"` -> `build`. Лог Unity разбирать не нужно: в ответе `ok`, `error`, `logErrors`, `log`.
 
 В открытом редакторе те же команды: `unity command --project-path <p> script eval --code 'return YG.Insides.YG2CliYG.Run("status");'`.
+Не запускайте там сборку через `EditorApplication.delayCall`: без фокуса окна Unity его не выполняет. Сборка магазина AAA: `platform storebuild <google|rustore> [aab|apk]` (AAA 1.30+), итог в `Builds/<магазин>/build_result.txt`.
 - Много проектов: `Tools/YG2Build.ps1 -Projects <путь>[,<путь>] -Targets "Prime:Xiaomi,GameDistribution" -OutRoot <папка>` (Notion `438ab690937c819ca610fdb7d2a34ada` §2).
 - Один билд: `Unity -batchmode -quit -projectPath <p> -executeMethod YG.Insides.PlatformBuildYG.BuildFromCommandLine -ygPlatform <P> -ygSites <S> -ygOut <dir>`; код выхода 2 = сменилась платформа/дефайны, запустить ещё раз; 4 = не установлены пакеты SDK, `YG2.ps1 install` (YG2.ps1 и YG2Build.ps1 делают то и другое сами; там же §3). Итог - `Logs/YG2Build.json`.
 - Проект должен быть закрыт в редакторе; версия Unity - из `ProjectSettings/ProjectVersion.txt`; сборки строго по одной.
